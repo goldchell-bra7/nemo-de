@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>NemoDE wave</title>
+  <path fill="#24b6a8" stroke="#102b38" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+    d="M4 29c7 0 9-7 12-14C20 6 29 3 36 7c5 3 7 8 6 13-3-5-7-6-11-5-5 1-8 6-6 11 2 5 9 7 18 4-5 8-12 12-21 12C13 42 7 37 4 29Z"/>
+  <path fill="none" stroke="#d9fff7" stroke-width="2.5" stroke-linecap="round"
+    d="M10 32c6 1 10-2 12-7m-2-9c3-5 7-7 12-7"/>
+</svg>

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=NemoDE
+Comment=Lightweight Wayland desktop based on labwc
+Exec=nemo-de session
+TryExec=nemo-de
+Type=Application
+DesktopNames=NemoDE

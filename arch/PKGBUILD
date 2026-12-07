@@ -1,0 +1,42 @@
+# Build from this directory with makepkg -si.
+pkgname=nemo-de
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Lightweight Wayland desktop environment based on labwc'
+arch=('x86_64')
+url='https://github.com/goldchell-bra7/nemo-de'
+license=('GPL-3.0-or-later')
+options=('!debug')
+depends=(
+  'glib2' 'gtk3' 'gtk4' 'gtk4-layer-shell'
+  'labwc>=0.20' 'waybar>=0.16' 'mako'
+  'pcmanfm-qt>=2' 'qt6-wayland' 'qt6-svg' 'swaybg' 'thunar' 'foot'
+  'grim' 'slurp' 'wl-clipboard' 'gtklock' 'polkit-gnome'
+  'otf-font-awesome' 'papirus-icon-theme' 'adwaita-cursors' 'libpulse'
+)
+makedepends=('rust>=1.89')
+optdepends=(
+  'pipewire-pulse: sound and panel volume control with PipeWire'
+  'pulseaudio: sound and panel volume control with PulseAudio'
+  'xorg-xwayland: run X11 applications'
+)
+
+prepare() {
+  mkdir -p "$srcdir/nemo-de"
+  cp -r "$startdir/.."/{Cargo.toml,Cargo.lock,Makefile,nemo-de.desktop,assets,src} "$srcdir/nemo-de/"
+}
+
+build() {
+  cd "$srcdir/nemo-de"
+  make build
+}
+
+check() {
+  cd "$srcdir/nemo-de"
+  cargo test --locked --release --all-features
+}
+
+package() {
+  cd "$srcdir/nemo-de"
+  make install DESTDIR="$pkgdir" PREFIX=/usr
+}

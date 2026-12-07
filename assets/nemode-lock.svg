@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="38%" r="72%">
+      <stop stop-color="#14323b"/>
+      <stop offset=".67" stop-color="#101b25"/>
+      <stop offset="1" stop-color="#0c151d"/>
+    </radialGradient>
+    <linearGradient id="current" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#24b6a8" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#24b6a8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#glow)" d="M0 0h1600v900H0z"/>
+  <path fill="none" stroke="url(#current)" stroke-width="2"
+    d="M0 710c320 0 395-170 620-145s420 232 980 64M0 748c310 0 430-157 620-134s455 192 980 70"/>
+  <g transform="translate(765 236) scale(1.46)">
+    <path fill="#24b6a8" stroke="#0c202b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+      d="M4 29c7 0 9-7 12-14C20 6 29 3 36 7c5 3 7 8 6 13-3-5-7-6-11-5-5 1-8 6-6 11 2 5 9 7 18 4-5 8-12 12-21 12C13 42 7 37 4 29Z"/>
+    <path fill="none" stroke="#d9fff7" stroke-width="2.5" stroke-linecap="round"
+      d="M10 32c6 1 10-2 12-7m-2-9c3-5 7-7 12-7"/>
+  </g>
+  <g text-anchor="middle" font-family="DejaVu Sans, sans-serif">
+    <text x="800" y="352" fill="#f0faf9" font-size="35" font-weight="bold">Session locked</text>
+    <text x="800" y="553" fill="#c0d0d7" font-size="22">Type your sign-in password, then press Enter</text>
+  </g>
+</svg>

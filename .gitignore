@@ -1,0 +1,19 @@
+# The public checkout contains only the Arch project. Keep private notes,
+# distribution experiments and local artifacts outside the publishable tree.
+/*
+!/.gitignore
+!/Cargo.toml
+!/Cargo.lock
+!/LICENSE
+!/Makefile
+!/arch/
+/arch/*
+!/arch/PKGBUILD
+!/README.md
+!/assets/
+/assets/*
+!/assets/nemode-start.svg
+!/assets/nemode-lock.svg
+!/assets/nemode-lock.png
+!/nemo-de.desktop
+!/src/
