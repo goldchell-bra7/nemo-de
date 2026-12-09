@@ -1,5 +1,5 @@
-# The public checkout contains only the Arch project. Keep private notes,
-# distribution experiments and local artifacts outside the publishable tree.
+# Keep private notes, distribution experiments and local build artifacts
+# outside the tracked tree.
 /*
 !/.gitignore
 !/Cargo.toml
@@ -9,6 +9,9 @@
 !/arch/
 /arch/*
 !/arch/PKGBUILD
+!/void/
+/void/*
+!/void/build-package.sh
 !/README.md
 !/assets/
 /assets/*

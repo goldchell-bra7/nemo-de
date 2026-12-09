@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/nemode-start.svg" alt="NemoDE wave" width="92">
   <h1>NemoDE</h1>
-  <p>A lightweight Wayland desktop for Arch Linux.</p>
+  <p>A lightweight Wayland desktop for Arch Linux and Void Linux.</p>
   <p><a href="#try-nemode">Install</a> · <a href="#whats-inside">Features</a> · <a href="https://github.com/goldchell-bra7/nemo-de/issues">Report a bug</a></p>
 </div>
 
@@ -19,7 +19,7 @@ application menu, and graphical settings. The panel floats above regular
 windows and sits flush with the screen edges when a window is maximized or
 fullscreen.
 
-**Current status:** Preview for Arch Linux x86_64.
+**Current status:** Preview for Arch Linux and experimental support for Void Linux x86_64 (glibc).
 
 ## What's inside
 
@@ -34,6 +34,8 @@ fullscreen.
   settings are built with Rust and GTK 4.
 
 ## Try NemoDE
+
+### Arch Linux
 
 Build and install from the repository on Arch Linux. No AUR package is needed.
 
@@ -62,6 +64,33 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
   To uninstall, run `sudo pacman -R nemo-de`. Your user settings stay in place.
 
 </details>
+
+### Void Linux x86_64 (glibc)
+
+Build an XBPS package as a regular user on an up-to-date Void installation:
+
+```sh
+sudo xbps-install -Su
+sudo xbps-install -S git gcc make rust cargo pkg-config gtk4-devel gtk4-layer-shell-devel
+sh void/build-package.sh
+sudo xbps-install --repository="$PWD/void/packages" nemo-de
+```
+
+Run the last two commands from this repository's root. XBPS pulls in the desktop
+dependencies from Void's repositories. Enable D-Bus and elogind if their
+services are not already enabled:
+
+```sh
+sudo ln -s /etc/sv/dbus /var/service/
+sudo ln -s /etc/sv/elogind /var/service/
+```
+
+If this installation added elogind, reboot once so Void applies its udev rules
+and assigns the graphics and input devices to the local seat.
+Choose **NemoDE** in a Wayland-capable display manager, or use
+`exec nemo-de session` from the TTY. For a VM with a Mesa-backed graphics
+adapter, install `mesa-dri`. For panel audio with no existing sound server,
+install `pulseaudio`. To remove NemoDE, run `sudo xbps-remove nemo-de`.
 
 ## Make it yours
 
