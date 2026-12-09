@@ -117,15 +117,17 @@ fn settings() {
         wallpaper.set_text(&config.wallpaper);
         let browse = gtk::Button::with_label("Choose Image…");
         let wallpaper_for_dialog = wallpaper.clone();
-        let parent = window.clone();
+        let parent = window.downgrade();
         browse.connect_clicked(move |_| {
-            let dialog = gtk::FileChooserNative::new(
+            let Some(parent) = parent.upgrade() else { return; };
+            let dialog = gtk::FileChooserDialog::new(
                 Some("Choose Wallpaper"),
                 Some(&parent),
                 gtk::FileChooserAction::Open,
-                Some("Choose"),
-                Some("Cancel"),
+                &[("Cancel", gtk::ResponseType::Cancel), ("Choose", gtk::ResponseType::Accept)],
             );
+            dialog.set_modal(true);
+            dialog.set_default_response(gtk::ResponseType::Accept);
             let entry = wallpaper_for_dialog.clone();
             dialog.connect_response(move |d, response| {
                 if response == gtk::ResponseType::Accept {
@@ -133,8 +135,9 @@ fn settings() {
                         entry.set_text(&file.to_string_lossy());
                     }
                 }
+                d.close();
             });
-            dialog.show();
+            dialog.present();
         });
         let pages = gtk::Stack::new();
         pages.set_hexpand(true);
