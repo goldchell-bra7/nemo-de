@@ -527,7 +527,7 @@ exec {wallpaper_command}) &"#
     } else {
         format!("{wallpaper_command} &")
     };
-    let services = format!("#!/bin/sh\n{MARKER}{desktop_command}\nif command -v pulseaudio >/dev/null 2>&1 && [ ! -S \"$XDG_RUNTIME_DIR/pulse/native\" ]; then\n    pulseaudio --start\nfi\nwaybar --config \"$HOME/.config/nemo-de/generated/waybar/config\" --style \"$HOME/.config/nemo-de/generated/waybar/style.css\" &\nmako --config \"$HOME/.config/nemo-de/generated/mako/config\" &\nif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &\nelif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then polkit-gnome-authentication-agent-1 & fi\nwait\n");
+    let services = format!("#!/bin/sh\n{MARKER}{desktop_command}\nif command -v pulseaudio >/dev/null 2>&1 && [ ! -S \"$XDG_RUNTIME_DIR/pulse/native\" ]; then\n    pulseaudio --start\nfi\nwaybar --config \"$HOME/.config/nemo-de/generated/waybar/config\" --style \"$HOME/.config/nemo-de/generated/waybar/style.css\" &\nmako --config \"$HOME/.config/nemo-de/generated/mako/config\" &\nif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/libexec/polkit-gnome-authentication-agent-1 ]; then /usr/libexec/polkit-gnome-authentication-agent-1 &\nelif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then polkit-gnome-authentication-agent-1 & fi\nwait\n");
     let autostart = format!(
         r#"#!/bin/sh
 {MARKER}services="$HOME/.config/nemo-de/generated/labwc/services"
@@ -987,7 +987,14 @@ pub fn session() -> io::Result<()> {
     {
         std::env::set_var("WLR_NO_HARDWARE_CURSORS", "1");
     }
-    let err = Command::new("labwc")
+    let mut compositor = if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+        let mut command = Command::new("dbus-run-session");
+        command.args(["--", "labwc"]);
+        command
+    } else {
+        Command::new("labwc")
+    };
+    let err = compositor
         .arg("--config-dir")
         .arg(config_dir("labwc"))
         .exec();
@@ -1043,9 +1050,17 @@ pub fn lock() -> io::Result<()> {
     Ok(())
 }
 
+pub fn power_manager() -> &'static str {
+    if Path::new("/usr/bin/systemctl").exists() {
+        "systemctl"
+    } else {
+        "loginctl"
+    }
+}
+
 pub fn suspend() -> io::Result<()> {
     lock().map_err(|error| io::Error::other(format!("Sleep cancelled: {error}")))?;
-    let output = Command::new("systemctl").arg("suspend").output()?;
+    let output = Command::new(power_manager()).arg("suspend").output()?;
     if !output.status.success() {
         return Err(io::Error::other(format!(
             "Sleep failed: {}",

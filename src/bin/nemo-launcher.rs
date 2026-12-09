@@ -254,11 +254,7 @@ fn main() {
         footer.append(&power);
         let action_panel = actions.clone();
         power.connect_toggled(move |button| action_panel.set_visible(button.is_active()));
-        let power_manager = if std::path::Path::new("/usr/bin/systemctl").exists() {
-            "systemctl"
-        } else {
-            "loginctl"
-        };
+        let power_manager = nemo_de::power_manager();
         for (label, icon, program, args) in [
             ("Lock", "system-lock-screen-symbolic", "nemo-de", vec!["lock"]),
             ("Log Out", "system-log-out-symbolic", "labwc", vec!["--exit"]),
