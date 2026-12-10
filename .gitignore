@@ -17,6 +17,7 @@
 /assets/*
 !/assets/nemode-start.svg
 !/assets/nemode-desktop.png
+!/assets/nemode-desktop-void.png
 !/assets/nemode-desktop-whitesur.png
 !/assets/nemode-lock.svg
 !/assets/nemode-lock.png

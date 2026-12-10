@@ -8,6 +8,13 @@
 ![NemoDE on Arch Linux with its floating top panel and a terminal](assets/nemode-desktop.png)
 
 <details>
+<summary>See NemoDE on Void Linux</summary>
+
+![NemoDE on Void Linux with its top panel, htop and fastfetch](assets/nemode-desktop-void.png)
+
+</details>
+
+<details>
 <summary>See NemoDE with WhiteSur Dark</summary>
 
 ![NemoDE with WhiteSur Dark and three terminal windows](assets/nemode-desktop-whitesur.png)
