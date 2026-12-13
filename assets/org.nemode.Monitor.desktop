@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NemoDE System Monitor
+Name[ru]=Системный монитор NemoDE
+Comment=View resource usage and running processes
+Exec=nemo-monitor
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true

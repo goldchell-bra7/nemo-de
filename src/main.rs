@@ -6,6 +6,7 @@ fn main() {
     let command = std::env::args().nth(1).unwrap_or_else(|| "session".into());
     let result = match command.as_str() {
         "session" => session(),
+        "monitor" => Err(Command::new("nemo-monitor").exec()),
         "settings" => Err(Command::new("nemo-settings").exec()),
         "screenshot" => screenshot(false),
         "screenshot-region" => screenshot(true),
@@ -44,7 +45,7 @@ fn main() {
             .and_then(|config| generate(&config))
             .and_then(|_| reload_appearance()),
         _ => {
-            eprintln!("Usage: nemo-de [session|settings|files|network|bluetooth|launcher|calendar|lock|suspend|screenshot|screenshot-region|apply]");
+            eprintln!("Usage: nemo-de [session|settings|monitor|files|network|bluetooth|launcher|calendar|lock|suspend|screenshot|screenshot-region|apply]");
             std::process::exit(2);
         }
     };

@@ -76,6 +76,14 @@ resolution, refresh rate, or scale. Select **Keep Changes** within 15 seconds
 to save the new mode for future NemoDE sessions. The previous mode is restored
 if you cancel or the confirmation expires.
 
+## System monitor
+
+Open **NemoDE System Monitor** from the application menu or run `nemo-de monitor`.
+It shows CPU and memory history, swap, combined network traffic (excluding loopback),
+and processes with search and sorting by CPU, memory, name or PID. CPU percentages
+use total machine capacity. History covers two minutes at a two-second interval.
+**End Process** asks for confirmation and sends SIGTERM with your current permissions.
+
 ## Screenshots
 
 By default, press `Print` to capture the entire screen or `Shift+Print` to select an area.

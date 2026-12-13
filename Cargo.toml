@@ -20,6 +20,11 @@ name = "nemo-launcher"
 path = "src/bin/nemo-launcher.rs"
 required-features = ["settings"]
 
+[[bin]]
+name = "nemo-monitor"
+path = "src/bin/nemo-monitor.rs"
+required-features = ["settings"]
+
 [features]
 default = ["settings"]
 settings = ["dep:gtk", "dep:gtk4-layer-shell"]
