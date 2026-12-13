@@ -1,3 +1,5 @@
+#[path = "nemo-settings/shortcuts.rs"]
+mod shortcuts;
 #[path = "nemo-settings/bluetooth.rs"]
 mod bluetooth;
 #[path = "nemo-settings/panel_popup.rs"]
@@ -192,8 +194,8 @@ fn settings(page: Option<&str>) {
             .hscrollbar_policy(gtk::PolicyType::Never).build();
         keyboard.append(&layout_scroll);
         keyboard.append(&settings_label("Select up to four layouts. Alt+Shift switches layouts. No selection uses the system default."));
-        keyboard.append(&settings_label("Shortcuts — W: Super, A: Alt, C: Ctrl, S: Shift"));
-        let mut shortcut_entries = Vec::new();
+        keyboard.append(&settings_label("Shortcuts"));
+        let mut shortcut_values = Vec::new();
         for (action, title, default) in [
             ("launcher", "Applications", "W-space"),
             ("settings", "Settings", "W-s"),
@@ -206,12 +208,12 @@ fn settings(page: Option<&str>) {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             let label = settings_label(title);
             label.set_hexpand(true);
-            let entry = gtk::Entry::new();
-            entry.set_text(config.shortcuts.get(action).map(String::as_str).unwrap_or(default));
+            let initial = config.shortcuts.get(action).map(String::as_str).unwrap_or(default);
+            let (button, value) = shortcuts::button(&window, title, initial);
             row.append(&label);
-            row.append(&entry);
+            row.append(&button);
             keyboard.append(&row);
-            shortcut_entries.push((action, entry));
+            shortcut_values.push((action, value));
         }
         let keyboard_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -353,7 +355,7 @@ fn settings(page: Option<&str>) {
                 cursor_theme: cursor_names[cursor_for_save.selected() as usize].clone(),
                 keyboard_layout: selected_layouts.join(","),
                 touchpad_natural_scroll: natural_scroll.is_active(),
-                shortcuts: shortcut_entries.iter().map(|(name, entry)| (name.to_string(), entry.text().to_string())).collect(),
+                shortcuts: shortcut_values.iter().map(|(name, value)| (name.to_string(), value.borrow().clone())).collect(),
                 ..current
             };
             if let Err(error) = validate_config(&next) {

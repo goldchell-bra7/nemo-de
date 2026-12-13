@@ -79,7 +79,9 @@ Press `Esc` to cancel area selection.
 ## Make it yours
 
 Open the menu with `Super+Space` or Settings with `Super+S`. Set your theme,
-wallpaper, default apps and keyboard shortcuts there. If you prefer editing a
+wallpaper, default apps and keyboard shortcuts there. To change a shortcut,
+select it under **Keyboard & Input**, press the new combination, then save.
+If you prefer editing a
 file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
 session. Wallpaper changes take effect at the next sign-in. Theme keys are also
 written to your user GTK settings, so GTK apps in other sessions can pick them up.
