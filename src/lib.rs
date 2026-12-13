@@ -1061,35 +1061,75 @@ pub fn launcher() -> io::Result<()> {
     Err(Command::new("nemo-launcher").exec())
 }
 
+fn screenshot_notification(title: &str, detail: &str) -> Result<(), gio::glib::Error> {
+    let bus = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)?;
+    let body = gio::glib::markup_escape_text(detail);
+    let parameters = (
+        "NemoDE", 0u32, "camera-photo", title, body.as_str(),
+        Vec::<String>::new(), std::collections::BTreeMap::<String, gio::glib::Variant>::new(), 4_000i32,
+    ).to_variant();
+    bus.call_sync(
+        Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications", "Notify", Some(&parameters), None,
+        gio::DBusCallFlags::NONE, 2_000, None::<&gio::Cancellable>,
+    )?;
+    Ok(())
+}
+
 pub fn screenshot(region: bool) -> io::Result<()> {
     let mut capture = Command::new("grim");
     if region {
-        let selection = Command::new("slurp").output()?;
+        let selection = Command::new("slurp")
+            .stdin(std::process::Stdio::null())
+            .output()?;
         if !selection.status.success() {
-            return Ok(());
+            let error = String::from_utf8_lossy(&selection.stderr);
+            if error.lines().any(|line| line == "selection cancelled") {
+                return Ok(());
+            }
+            return Err(io::Error::other(format!("Could not select a region: {}", error.trim())));
         }
         let geometry = String::from_utf8(selection.stdout).map_err(io::Error::other)?;
         capture.args(["-g", geometry.trim()]);
     }
-    let image = capture.arg("-").output()?;
-    if !image.status.success() {
-        return Err(io::Error::other("grim failed to capture the screen"));
+
+    let pictures = dirs::picture_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join("Pictures")))
+        .ok_or_else(|| io::Error::other("Pictures directory is unavailable"))?;
+    let directory = pictures.join("Screenshots");
+    fs::create_dir_all(&directory)?;
+    let date = gio::glib::DateTime::now_local()
+        .and_then(|date| date.format("%Y-%m-%d_%H-%M-%S"))
+        .map_err(io::Error::other)?;
+    let prefix = format!(".Screenshot-{date}-");
+    let image = tempfile::Builder::new().prefix(&prefix).suffix(".png").tempfile_in(&directory)?;
+    let output = capture.args(["-t", "png", "-"])
+        .stdout(image.reopen()?)
+        .output()?;
+    if !output.status.success() || image.as_file().metadata()?.len() == 0 {
+        return Err(io::Error::other(format!(
+            "grim failed to capture the screen: {}", String::from_utf8_lossy(&output.stderr).trim()
+        )));
     }
-    let mut clipboard = Command::new("wl-copy")
-        .args(["--type", "image/png"])
-        .stdin(std::process::Stdio::piped())
-        .spawn()?;
-    let write_result = clipboard
-        .stdin
-        .take()
-        .expect("piped stdin")
-        .write_all(&image.stdout);
-    let status = clipboard.wait()?;
-    write_result?;
-    if !status.success() {
-        return Err(io::Error::other("wl-copy failed to copy the screenshot"));
+    let name = image.path().file_name().and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix('.'))
+        .ok_or_else(|| io::Error::other("Could not name the screenshot"))?;
+    let saved = directory.join(name);
+    image.persist_noclobber(&saved).map_err(|error| error.error)?;
+
+    let copy_result = fs::File::open(&saved).and_then(|file| {
+        Command::new("wl-copy").args(["--type", "image/png"]).stdin(file).status()
+    }).and_then(|status| {
+        if status.success() { Ok(()) } else { Err(io::Error::other("wl-copy failed")) }
+    });
+    let title = if copy_result.is_ok() { "Screenshot saved and copied" }
+                else { "Screenshot saved · clipboard unavailable" };
+    if let Err(error) = screenshot_notification(title, &saved.to_string_lossy()) {
+        eprintln!("nemo-de: could not show screenshot notification: {error}");
     }
-    Ok(())
+    copy_result.map_err(|error| io::Error::other(format!(
+        "Screenshot saved to {}, but could not be copied: {error}", saved.display()
+    )))
 }
 
 pub fn open_home_folder() -> io::Result<()> {

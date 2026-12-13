@@ -69,6 +69,13 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
 
 </details>
 
+## Screenshots
+
+Press `Print` to capture the entire screen or `Shift+Print` to select an area.
+NemoDE saves a PNG in the `Screenshots` folder under your Pictures directory,
+copies it to the clipboard, and shows a notification with the saved path.
+Press `Esc` to cancel area selection.
+
 ## Make it yours
 
 Open the menu with `Super+Space` or Settings with `Super+S`. Set your theme,
