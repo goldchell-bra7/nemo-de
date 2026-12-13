@@ -14,6 +14,10 @@ fn main() {
         "network" => Err(Command::new("nemo-settings").arg("--network").exec()),
         #[cfg(not(feature = "settings"))]
         "network" => nemo_de::network_tools(),
+        "restore-displays" => nemo_de::display::restore(),
+        "display-preview" => std::env::args().nth(2)
+            .ok_or_else(|| std::io::Error::other("Missing display settings"))
+            .and_then(|settings| nemo_de::display::preview(&settings)),
         "network-tools" => nemo_de::network_tools(),
         #[cfg(feature = "settings")]
         "bluetooth" => Err(Command::new("nemo-settings").arg("--bluetooth").exec()),

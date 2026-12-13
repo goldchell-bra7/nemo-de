@@ -69,6 +69,13 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
 
 </details>
 
+## Displays
+
+Open **Settings → Display** to choose a connected display and change its
+resolution, refresh rate, or scale. Select **Keep Changes** within 15 seconds
+to save the new mode for future NemoDE sessions. The previous mode is restored
+if you cancel or the confirmation expires.
+
 ## Screenshots
 
 By default, press `Print` to capture the entire screen or `Shift+Print` to select an area.

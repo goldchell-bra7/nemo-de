@@ -1,3 +1,5 @@
+pub mod display;
+
 use gio::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -585,7 +587,7 @@ exec {wallpaper_command}) &"#
     } else {
         format!("{wallpaper_command} &")
     };
-    let services = format!("#!/bin/sh\n{MARKER}{desktop_command}\nif command -v pulseaudio >/dev/null 2>&1 && [ ! -S \"$XDG_RUNTIME_DIR/pulse/native\" ]; then\n    pulseaudio --start\nfi\nwaybar --config \"$HOME/.config/nemo-de/generated/waybar/config\" --style \"$HOME/.config/nemo-de/generated/waybar/style.css\" &\nmako --config \"$HOME/.config/nemo-de/generated/mako/config\" &\nif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &\nelif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then polkit-gnome-authentication-agent-1 & fi\nwait\n");
+    let services = format!("#!/bin/sh\n{MARKER}nemo-de restore-displays\n{desktop_command}\nif command -v pulseaudio >/dev/null 2>&1 && [ ! -S \"$XDG_RUNTIME_DIR/pulse/native\" ]; then\n    pulseaudio --start\nfi\nwaybar --config \"$HOME/.config/nemo-de/generated/waybar/config\" --style \"$HOME/.config/nemo-de/generated/waybar/style.css\" &\nmako --config \"$HOME/.config/nemo-de/generated/mako/config\" &\nif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &\nelif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then polkit-gnome-authentication-agent-1 & fi\nwait\n");
     let autostart = format!(
         r#"#!/bin/sh
 {MARKER}services="$HOME/.config/nemo-de/generated/labwc/services"

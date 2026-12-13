@@ -1,3 +1,5 @@
+#[path = "nemo-settings/display.rs"]
+mod display;
 #[path = "nemo-settings/shortcuts.rs"]
 mod shortcuts;
 #[path = "nemo-settings/bluetooth.rs"]
@@ -324,6 +326,9 @@ fn settings(page: Option<&str>) {
             });
             app.add_action(&action);
         }
+
+        pages.add_titled(&display::settings_page(&window), Some("display"), "Display")
+            .set_icon_name("video-display-symbolic");
 
         let about = settings_page("About");
         about.append(&settings_label(concat!("NemoDE ", env!("CARGO_PKG_VERSION"))));
