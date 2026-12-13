@@ -303,6 +303,8 @@ fn gtk_color(css: &str, names: &[&str]) -> Option<String> {
     None
 }
 
+const WINDOW_BUTTON_LAYOUT: &str = "appmenu:minimize,maximize,close";
+
 fn write_gtk_settings(file: &Path, config: &Config, dark: bool) -> io::Result<()> {
     let target = match fs::symlink_metadata(file) {
         Ok(metadata) if metadata.is_symlink() => fs::canonicalize(file)?,
@@ -322,6 +324,7 @@ fn write_gtk_settings(file: &Path, config: &Config, dark: bool) -> io::Result<()
         Err(error) => return Err(error),
     };
     settings.set_string("Settings", "gtk-theme-name", &config.gtk_theme);
+    settings.set_string("Settings", "gtk-decoration-layout", WINDOW_BUTTON_LAYOUT);
     settings.set_string("Settings", "gtk-icon-theme-name", &config.icon_theme);
     settings.set_string("Settings", "gtk-cursor-theme-name", &config.cursor_theme);
     settings.set_boolean("Settings", "gtk-application-prefer-dark-theme", dark);
@@ -333,6 +336,19 @@ fn write_gtk_settings(file: &Path, config: &Config, dark: bool) -> io::Result<()
 }
 
 fn gtk_settings(config: &Config, dark: bool) {
+    if let Some(schema) = gio::SettingsSchemaSource::default()
+        .and_then(|source| source.lookup("org.gnome.desktop.wm.preferences", true))
+        .filter(|schema| schema.has_key("button-layout"))
+    {
+        let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
+        if settings.string("button-layout") != WINDOW_BUTTON_LAYOUT {
+            match settings.set_string("button-layout", WINDOW_BUTTON_LAYOUT) {
+                Ok(()) => gio::Settings::sync(),
+                Err(error) => eprintln!("nemo-de: could not set window button layout: {error}"),
+            }
+        }
+    }
+
     let Some(root) = dirs::config_dir() else {
         eprintln!(
             "nemo-de: GTK configuration directory unavailable; keeping existing GTK settings"
@@ -1127,6 +1143,7 @@ mod tests {
         write_gtk_settings(&path, &Config::default(), false).unwrap();
         assert_eq!(fs::read_link(&path).unwrap(), Path::new("shared.ini"));
         let text = fs::read_to_string(target).unwrap();
+        assert!(text.contains("gtk-decoration-layout=appmenu:minimize,maximize,close"));
         assert!(text.contains("gtk-font-name=Sans 11") && text.contains("gtk-theme-name=Adwaita"));
     }
 }
