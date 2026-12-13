@@ -22,6 +22,12 @@ fn main() {
         "bluetooth-tools" => nemo_de::bluetooth(),
         "files" => nemo_de::open_home_folder(),
         "launcher" => launcher(),
+        "run-shortcut-command" => std::env::args()
+            .nth(2)
+            .and_then(|encoded| String::from_utf8(gio::glib::base64_decode(&encoded).to_vec()).ok())
+            .filter(|command| nemo_de::valid_shortcut_command(command))
+            .ok_or_else(|| std::io::Error::other("Invalid shortcut command"))
+            .and_then(|command| Err(Command::new("sh").args(["-c", &command]).exec())),
         "keyboard-layout" => std::env::args()
             .nth(2)
             .ok_or_else(|| std::io::Error::other("Missing keyboard layout"))

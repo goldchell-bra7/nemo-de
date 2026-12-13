@@ -56,6 +56,7 @@ enum Action {
         default: &'static str,
     },
     App(String),
+    Command(String),
 }
 
 struct ShortcutRow {
@@ -71,6 +72,7 @@ pub struct Shortcuts(Rc<RefCell<Vec<Rc<ShortcutRow>>>>);
 impl Shortcuts {
     pub fn save_into(&self, config: &mut nemo_de::Config) {
         config.app_shortcuts.clear();
+        config.command_shortcuts.clear();
         for row in self.0.borrow().iter() {
             let key = row.value.borrow().clone();
             match &row.action {
@@ -81,6 +83,12 @@ impl Shortcuts {
                     app_id: app_id.clone(),
                     key,
                 }),
+                Action::Command(command) => {
+                    config.command_shortcuts.push(nemo_de::CommandShortcut {
+                        command: command.clone(),
+                        key,
+                    })
+                }
             }
         }
     }
@@ -95,12 +103,16 @@ impl Shortcuts {
     ) -> gtk::Button {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let heading = super::settings_label(&title);
+        if matches!(&action, Action::Command(_)) {
+            heading.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            heading.set_tooltip_text(Some(&title));
+        }
         heading.set_hexpand(true);
         let button = gtk::Button::with_label(&label(key));
         button.set_tooltip_text(Some("Change shortcut"));
         row.append(&heading);
         row.append(&button);
-        let custom = matches!(&action, Action::App(_));
+        let custom = !matches!(&action, Action::BuiltIn { .. });
         let state = Rc::new(ShortcutRow {
             action,
             title,
@@ -162,10 +174,14 @@ pub fn add_rows(
 ) -> Shortcuts {
     let shortcuts = Shortcuts::default();
     let custom = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    page.append(&super::settings_label("Application shortcuts"));
+    page.append(&super::settings_label("Custom shortcuts"));
+    let add_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let add = gtk::Button::with_label("Add Application Shortcut");
     add.set_halign(gtk::Align::Start);
-    page.append(&add);
+    add_row.append(&add);
+    let add_command = gtk::Button::with_label("Add Command Shortcut");
+    add_row.append(&add_command);
+    page.append(&add_row);
     page.append(&custom);
     for shortcut in &config.app_shortcuts {
         let title = gtk::gio::DesktopAppInfo::new(&shortcut.app_id)
@@ -179,6 +195,23 @@ pub fn add_rows(
             &shortcut.key,
         );
     }
+    for shortcut in &config.command_shortcuts {
+        shortcuts.append(
+            parent,
+            &custom,
+            Action::Command(shortcut.command.clone()),
+            shortcut.command.clone(),
+            &shortcut.key,
+        );
+    }
+    let weak_parent = parent.downgrade();
+    let weak_custom = custom.downgrade();
+    let custom_shortcuts = shortcuts.clone();
+    add_command.connect_clicked(move |_| {
+        if let (Some(parent), Some(custom)) = (weak_parent.upgrade(), weak_custom.upgrade()) {
+            choose_command(&parent, &custom, custom_shortcuts.clone());
+        }
+    });
     let weak_parent = parent.downgrade();
     let weak_custom = custom.downgrade();
     let custom_shortcuts = shortcuts.clone();
@@ -199,6 +232,56 @@ pub fn add_rows(
         );
     }
     shortcuts
+}
+
+fn choose_command(parent: &gtk::ApplicationWindow, page: &gtk::Box, shortcuts: Shortcuts) {
+    let dialog = gtk::Dialog::builder()
+        .title("Enter Command")
+        .transient_for(parent)
+        .modal(true)
+        .destroy_with_parent(true)
+        .build();
+    dialog.add_button("Cancel", gtk::ResponseType::Cancel);
+    let add = dialog.add_button("Add Shortcut", gtk::ResponseType::Accept);
+    add.set_sensitive(false);
+    dialog.set_default_response(gtk::ResponseType::Accept);
+    let entry = gtk::Entry::builder()
+        .placeholder_text("Command")
+        .width_chars(36)
+        .activates_default(true)
+        .build();
+    let body = dialog.content_area();
+    body.set_spacing(8);
+    body.set_margin_top(16);
+    body.set_margin_bottom(16);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+    body.append(&super::settings_label("Enter the shell command to run."));
+    body.append(&entry);
+    entry.connect_changed(move |entry| {
+        add.set_sensitive(nemo_de::valid_shortcut_command(entry.text().as_str()));
+    });
+    let weak_parent = parent.downgrade();
+    let weak_page = page.downgrade();
+    let command_entry = entry.clone();
+    dialog.connect_response(move |dialog, response| {
+        let command = command_entry.text().to_string();
+        dialog.close();
+        if response == gtk::ResponseType::Accept && nemo_de::valid_shortcut_command(&command) {
+            if let (Some(parent), Some(page)) = (weak_parent.upgrade(), weak_page.upgrade()) {
+                let button = shortcuts.append(
+                    &parent,
+                    &page,
+                    Action::Command(command.clone()),
+                    command,
+                    "",
+                );
+                button.emit_clicked();
+            }
+        }
+    });
+    dialog.present();
+    entry.grab_focus();
 }
 
 fn choose_app(parent: &gtk::ApplicationWindow, page: &gtk::Box, shortcuts: Shortcuts) {

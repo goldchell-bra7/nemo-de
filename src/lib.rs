@@ -19,12 +19,19 @@ pub struct AppShortcut {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CommandShortcut {
+    pub command: String,
+    pub key: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub default_terminal: String,
     pub pinned_apps: Vec<String>,
     pub shortcuts: std::collections::BTreeMap<String, String>,
     pub app_shortcuts: Vec<AppShortcut>,
+    pub command_shortcuts: Vec<CommandShortcut>,
     pub keyboard_layout: String,
     pub touchpad_natural_scroll: bool,
     pub wallpaper: String,
@@ -42,6 +49,7 @@ impl Default for Config {
             pinned_apps: Vec::new(),
             shortcuts: std::collections::BTreeMap::new(),
             app_shortcuts: Vec::new(),
+            command_shortcuts: Vec::new(),
             keyboard_layout: String::new(),
             touchpad_natural_scroll: false,
             wallpaper: String::new(),
@@ -266,6 +274,17 @@ fn shortcut_xml(config: &Config) -> String {
             ));
         }
     }
+    for shortcut in &config.command_shortcuts {
+        if !shortcut.key.is_empty() {
+            // labwc interprets parts of Execute arguments before launching the process.
+            // Pass the script as data so the shell receives the original bytes.
+            let script = gio::glib::base64_encode(shortcut.command.as_bytes());
+            xml.push_str(&format!(
+                "    <keybind key=\"{}\"><action name=\"Execute\" command=\"nemo-de run-shortcut-command {script}\" /></keybind>\n",
+                shortcut.key,
+            ));
+        }
+    }
     xml
 }
 
@@ -292,7 +311,8 @@ pub fn validate_config(config: &Config) -> io::Result<()> {
         (action, shortcut_binding(config, action, default))
     });
     let apps = config.app_shortcuts.iter().map(|shortcut| (shortcut.app_id.as_str(), shortcut.key.as_str()));
-    for (action, key) in built_in.chain(apps) {
+    let commands = config.command_shortcuts.iter().map(|shortcut| ("custom command", shortcut.key.as_str()));
+    for (action, key) in built_in.chain(apps).chain(commands) {
         if !key.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_')) {
             return Err(io::Error::new(io::ErrorKind::InvalidData,
                 format!("Invalid keyboard shortcut for {action}: {key:?}")));
@@ -303,7 +323,14 @@ pub fn validate_config(config: &Config) -> io::Result<()> {
     }) {
         return Err(io::Error::other("Invalid application shortcut ID"));
     }
+    if config.command_shortcuts.iter().any(|shortcut| !valid_shortcut_command(&shortcut.command)) {
+        return Err(io::Error::other("Shortcut commands must be non-empty and on one line"));
+    }
     Ok(())
+}
+
+pub fn valid_shortcut_command(command: &str) -> bool {
+    !command.trim().is_empty() && !command.chars().any(char::is_control)
 }
 
 fn theme_paths(name: &str) -> impl Iterator<Item = PathBuf> + '_ {
