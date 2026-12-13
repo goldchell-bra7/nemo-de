@@ -61,14 +61,26 @@ fn theme_selector(names: &[String], current: &str) -> gtk::DropDown {
     selector
 }
 
-fn settings() {
+fn settings(network_page: bool) {
     if std::env::var_os("GSK_RENDERER").is_none() {
         std::env::set_var("GSK_RENDERER", "cairo");
     }
     let app = gtk::Application::builder()
         .application_id("org.nemode.Settings")
+        .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
+    app.connect_command_line(|app, command| {
+        app.activate();
+        if command.arguments().iter().any(|arg| arg == "network") {
+            app.activate_action("show-network", None);
+        }
+        0
+    });
     app.connect_activate(|app| {
+        if let Some(window) = app.active_window() {
+            window.present();
+            return;
+        }
         let config = match load_config() {
             Ok(config) => config,
             Err(error) => {
@@ -253,6 +265,16 @@ fn settings() {
         }
         pages.add_titled(&programs, Some("programs"), "Applications");
 
+        pages.add_titled(&network::settings_page(), Some("network"), "Network");
+        let show_network = gtk::gio::SimpleAction::new("show-network", None);
+        let weak_pages = pages.downgrade();
+        show_network.connect_activate(move |_, _| {
+            if let Some(pages) = weak_pages.upgrade() {
+                pages.set_visible_child_name("network");
+            }
+        });
+        app.add_action(&show_network);
+
         let about = settings_page("About");
         about.append(&settings_label(concat!("NemoDE ", env!("CARGO_PKG_VERSION"))));
         about.append(&settings_label(&gtk::glib::os_info("PRETTY_NAME")
@@ -379,13 +401,17 @@ fn settings() {
         window.set_child(Some(&root));
         window.present();
     });
-    app.run_with_args(&[] as &[&str]);
+    if network_page {
+        app.run_with_args(&["nemo-settings", "network"]);
+    } else {
+        app.run_with_args(&["nemo-settings"]);
+    }
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--network") {
-        network::run();
-    } else {
-        settings();
+    match std::env::args().nth(1).as_deref() {
+        Some("--network") => network::run_popup(),
+        Some("--network-page") => settings(true),
+        _ => settings(false),
     }
 }

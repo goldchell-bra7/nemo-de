@@ -51,8 +51,8 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
 <details>
 <summary>Audio, layout indicator, updates and removal</summary>
 
-- Click the network icon to see interface status and connect to visible Wi-Fi
-  networks through NetworkManager. With dhcpcd or static networking, the window
+- Click the network icon for a quick panel with interface status and visible
+  Wi-Fi networks through NetworkManager. The same controls are in **Settings → Network**. With dhcpcd or static networking, the window
   shows interfaces and their addresses. **Network tools** opens the system
   manager's client when available. Click the Bluetooth icon to open Blueman or
   the BlueZ command-line tool.

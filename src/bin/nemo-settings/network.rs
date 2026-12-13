@@ -1,4 +1,5 @@
 use gtk::{gio, glib, prelude::*};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::ffi::OsStr;
 
 struct AccessPoint {
@@ -57,7 +58,6 @@ async fn command(args: &[&str], input: Option<&str>) -> Result<String, String> {
 
 #[derive(Clone)]
 struct NetworkWindow {
-    window: glib::WeakRef<gtk::ApplicationWindow>,
     content: gtk::Box,
     controls: gtk::Box,
     status: gtk::Label,
@@ -65,13 +65,11 @@ struct NetworkWindow {
 
 impl NetworkWindow {
     fn weak_view(&self) -> impl Fn() -> Option<Self> + 'static {
-        let window = self.window.clone();
         let content = self.content.downgrade();
         let controls = self.controls.downgrade();
         let status = self.status.downgrade();
         move || {
             Some(Self {
-                window: window.clone(),
                 content: content.upgrade()?,
                 controls: controls.upgrade()?,
                 status: status.upgrade()?,
@@ -125,7 +123,9 @@ impl NetworkWindow {
                 .lines()
                 .map(fields)
                 .find_map(|row| match row.as_slice() {
-                    [name, _, _, connection] if name == device && !connection.is_empty() && connection != "--" => {
+                    [name, _, _, connection]
+                        if name == device && !connection.is_empty() && connection != "--" =>
+                    {
                         Some(connection.clone())
                     }
                     _ => None,
@@ -212,6 +212,8 @@ impl NetworkWindow {
         row.append(&details);
         let button = gtk::Button::with_label(if ap.active { "Disconnect" } else { "Connect" });
         button.set_valign(gtk::Align::Center);
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let weak_section = section.downgrade();
         let view = self.weak_view();
         button.connect_clicked(move |_| {
             let Some(view) = view() else { return };
@@ -223,54 +225,47 @@ impl NetworkWindow {
             } else if ap.security == "--" || ap.security.is_empty() {
                 view.connect_wifi(&ap.bssid, &ap.device, None);
             } else {
-                view.password_dialog(&ap);
+                if let Some(section) = weak_section.upgrade() {
+                    if section.first_child() == section.last_child() {
+                        view.add_password_entry(&section, &ap);
+                    }
+                }
             }
         });
         row.append(&button);
-        self.content.append(&row);
+        section.append(&row);
+        self.content.append(&section);
     }
 
-    fn password_dialog(&self, ap: &AccessPoint) {
-        let Some(window) = self.window.upgrade() else {
-            return;
-        };
-        let dialog = gtk::Dialog::builder()
-            .title(&ap.name)
-            .transient_for(&window)
-            .modal(true)
-            .build();
-        dialog.add_button("Cancel", gtk::ResponseType::Cancel);
-        dialog.add_button("Connect", gtk::ResponseType::Accept);
-        dialog.set_default_response(gtk::ResponseType::Accept);
+    fn add_password_entry(&self, section: &gtk::Box, ap: &AccessPoint) {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let entry = gtk::PasswordEntry::builder()
-            .placeholder_text("Password")
+            .placeholder_text("Password (blank for saved network)")
             .show_peek_icon(true)
-            .activates_default(true)
+            .hexpand(true)
             .build();
-        let body = dialog.content_area();
-        body.set_spacing(8);
-        body.set_margin_top(12);
-        body.set_margin_bottom(12);
-        body.set_margin_start(12);
-        body.set_margin_end(12);
-        body.append(&super::settings_label(
-            "Leave blank to use a saved connection.",
-        ));
-        body.append(&entry);
-        let view = self.clone();
+        let submit = gtk::Button::with_label("Join");
+        let view = self.weak_view();
         let bssid = ap.bssid.clone();
         let device = ap.device.clone();
-        let password_entry = entry.clone();
-        dialog.connect_response(move |dialog, response| {
-            if response == gtk::ResponseType::Accept {
-                let password = password_entry.text();
+        let weak_entry = entry.downgrade();
+        submit.connect_clicked(move |_| {
+            if let (Some(view), Some(entry)) = (view(), weak_entry.upgrade()) {
+                let password = entry.text();
                 let input = (!password.is_empty()).then(|| format!("{password}\n"));
-                password_entry.set_text("");
+                entry.set_text("");
                 view.connect_wifi(&bssid, &device, input);
             }
-            dialog.close();
         });
-        dialog.present();
+        let weak_submit = submit.downgrade();
+        entry.connect_activate(move |_| {
+            if let Some(submit) = weak_submit.upgrade() {
+                submit.emit_clicked();
+            }
+        });
+        row.append(&entry);
+        row.append(&submit);
+        section.append(&row);
         entry.grab_focus();
     }
 
@@ -299,72 +294,177 @@ impl NetworkWindow {
     }
 }
 
-pub fn run() {
-    let app = gtk::Application::builder()
-        .application_id("org.nemode.Network")
+fn content(compact: bool) -> (gtk::Box, NetworkWindow, gtk::Box) {
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    let controls = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    controls.set_vexpand(true);
+    let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let refresh = gtk::Button::with_label("Refresh");
+    toolbar.append(&refresh);
+    controls.append(&toolbar);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    let scroll = gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .propagate_natural_height(compact)
+        .max_content_height(if compact { 220 } else { -1 })
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&content)
         .build();
+    controls.append(&scroll);
+    root.append(&controls);
+    let status = super::settings_label("");
+    root.append(&status);
+    let view = NetworkWindow {
+        content,
+        controls,
+        status,
+    };
+    let weak_view = view.weak_view();
+    refresh.connect_clicked(move |_| {
+        if let Some(view) = weak_view() {
+            view.load(true);
+        }
+    });
+    (root, view, toolbar)
+}
+
+pub fn settings_page() -> gtk::Box {
+    let page = super::settings_page("Network");
+    let (root, view, toolbar) = content(false);
+    let advanced = gtk::Button::with_label("Network tools");
+    toolbar.append(&advanced);
+    let status = view.status.clone();
+    advanced.connect_clicked(move |_| {
+        if let Err(error) = std::process::Command::new("nemo-de")
+            .arg("network-tools")
+            .spawn()
+        {
+            status.set_text(&error.to_string());
+        }
+    });
+    page.append(&root);
+    let weak_view = view.weak_view();
+    page.connect_map(move |_| {
+        if let Some(view) = weak_view() {
+            view.load(false);
+        }
+    });
+    page
+}
+
+pub fn run_popup() {
+    let app = gtk::Application::new(Some("org.nemode.Network"), Default::default());
     app.connect_activate(|app| {
-        if let Some(window) = app.active_window() {
-            window.present();
+        if let Some(window) = app.windows().first() {
+            window.close();
             return;
         }
-        if let (Ok(config), Some(settings)) = (nemo_de::load_config(), gtk::Settings::default()) {
+        let config = nemo_de::load_config().unwrap_or_default();
+        let theme = config.gtk_theme.to_ascii_lowercase();
+        let dark = theme.contains("dark") || (config.theme == "dark" && !theme.contains("light"));
+        if let Some(settings) = gtk::Settings::default() {
             settings.set_gtk_theme_name(Some(&config.gtk_theme));
-            settings.set_gtk_application_prefer_dark_theme(config.theme == "dark");
+            settings.set_gtk_application_prefer_dark_theme(dark);
             settings.set_gtk_icon_theme_name(Some(&config.icon_theme));
         }
         let window = gtk::ApplicationWindow::builder()
             .application(app)
             .title("Network")
-            .default_width(420)
-            .default_height(360)
+            .decorated(false)
             .build();
-        let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        root.set_margin_top(16);
-        root.set_margin_bottom(16);
-        root.set_margin_start(16);
-        root.set_margin_end(16);
-        let controls = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        controls.set_vexpand(true);
-        let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let refresh = gtk::Button::with_label("Refresh");
-        let advanced = gtk::Button::with_label("Network tools");
-        toolbar.append(&refresh);
-        toolbar.append(&advanced);
-        controls.append(&toolbar);
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        let scroll = gtk::ScrolledWindow::builder()
-            .vexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&content)
-            .build();
-        controls.append(&scroll);
-        root.append(&controls);
-        let status = super::settings_label("");
-        root.append(&status);
-        window.set_child(Some(&root));
-
-        let view = NetworkWindow {
-            window: window.downgrade(),
-            content,
-            controls,
-            status,
+        window.init_layer_shell();
+        window.set_namespace("nemo-network");
+        window.set_layer(Layer::Overlay);
+        for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+            window.set_anchor(edge, true);
+        }
+        window.set_exclusive_zone(-1);
+        window.set_keyboard_mode(KeyboardMode::Exclusive);
+        window.add_css_class("nemo-network-surface");
+        let (background, foreground, border) = if dark {
+            ("#292a2d", "#eeeeef", "#55565a")
+        } else {
+            ("#fafafa", "#242426", "#d5d5d8")
         };
-        let refresh_view = view.weak_view();
-        refresh.connect_clicked(move |_| {
-            if let Some(view) = refresh_view() {
-                view.load(true);
-            }
-        });
+        let css = gtk::CssProvider::new();
+        css.load_from_data(&format!(
+            "window.nemo-network-surface {{ background: transparent; box-shadow: none; }}
+             .nemo-network-card {{ padding: 12px; border: 1px solid {border};
+                 border-radius: 12px; background-color: {background}; color: {foreground}; }}"
+        ));
+        gtk::style_context_add_provider_for_display(
+            &gtk::prelude::WidgetExt::display(&window),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        let surface = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        card.add_css_class("nemo-network-card");
+        card.set_halign(gtk::Align::End);
+        card.set_valign(gtk::Align::Start);
+        card.set_margin_top(38);
+        card.set_margin_end(92);
+        card.set_width_request(330);
+        let title = super::settings_label("Network");
+        title.add_css_class("title-3");
+        card.append(&title);
+        let (root, view, toolbar) = content(true);
+        let settings = gtk::Button::with_label("Network Settings");
+        toolbar.append(&settings);
+        let weak_window = window.downgrade();
         let status = view.status.clone();
-        advanced.connect_clicked(move |_| {
-            if let Err(error) = std::process::Command::new("nemo-de")
-                .arg("network-tools")
+        settings.connect_clicked(move |_| {
+            match std::process::Command::new("nemo-settings")
+                .arg("--network-page")
                 .spawn()
             {
-                status.set_text(&error.to_string());
+                Ok(_) => {
+                    if let Some(window) = weak_window.upgrade() {
+                        window.close();
+                    }
+                }
+                Err(error) => status.set_text(&error.to_string()),
             }
         });
+        card.append(&root);
+        surface.append(&card);
+        let outside = gtk::GestureClick::new();
+        outside.set_button(0);
+        outside.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak_surface = surface.downgrade();
+        let weak_card = card.downgrade();
+        let weak_window = window.downgrade();
+        outside.connect_pressed(move |gesture, _, x, y| {
+            let (Some(surface), Some(card), Some(window)) = (
+                weak_surface.upgrade(),
+                weak_card.upgrade(),
+                weak_window.upgrade(),
+            ) else {
+                return;
+            };
+            if surface
+                .pick(x, y, gtk::PickFlags::DEFAULT)
+                .is_some_and(|widget| widget == card || widget.is_ancestor(&card))
+            {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            window.close();
+        });
+        surface.add_controller(outside);
+        window.set_child(Some(&surface));
+        let keys = gtk::EventControllerKey::new();
+        let weak_window = window.downgrade();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk::gdk::Key::Escape {
+                if let Some(window) = weak_window.upgrade() {
+                    window.close();
+                }
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        window.add_controller(keys);
         window.present();
         view.load(false);
     });
