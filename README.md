@@ -55,8 +55,9 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
   system with no audio setup, install `pipewire-audio pipewire-pulse wireplumber`
   and sign in again.
 - [xkb-monitor](https://github.com/drougas/xkb-monitor#installation) displays
-  the active layout code in the panel. Without it, the layout menu uses the
-  label `KB`.
+  the active layout code in the panel. Building it creates a binary that you
+  can install in `/usr/local/bin` or `~/.local/bin`. The layout menu shows
+  `KB` until the panel finds the executable.
 - To update, run `git pull --ff-only` and `makepkg -Cfsi` in `nemo-de/arch`.
   To uninstall, run `sudo pacman -R nemo-de`. Your user settings stay in place.
 

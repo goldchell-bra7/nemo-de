@@ -671,7 +671,7 @@ fi
         ))?;
         let module = format!(
             r#""custom/layout": {{
-          "exec": "if command -v xkb-monitor >/dev/null; then NEMODE_LAYOUT_MONITOR=1 xkb-monitor -n | sed -u 'y/abcdefghijklmnopqrstuvwxyz/ABCDEFGHIJKLMNOPQRSTUVWXYZ/'; else printf 'KB\\n'; exec sleep infinity; fi",
+          "exec": "PATH=\"$PATH:/usr/local/bin:$HOME/.local/bin:$HOME/.cargo/bin\"; if ! command -v xkb-monitor >/dev/null; then printf 'KB\\n'; until command -v xkb-monitor >/dev/null; do sleep 5; done; fi; NEMODE_LAYOUT_MONITOR=1 xkb-monitor -n | sed -u 'y/abcdefghijklmnopqrstuvwxyz/ABCDEFGHIJKLMNOPQRSTUVWXYZ/'",
           "format": "{{}}", "tooltip-format": "Choose keyboard layout", "restart-interval": 1,
           "menu": "on-click", "menu-file": "{menu}", "menu-actions": {{{actions}}}
         }}, "fixed-center": true,"#
