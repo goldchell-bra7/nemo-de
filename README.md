@@ -54,8 +54,9 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
 - Click the network icon for a quick panel with interface status and visible
   Wi-Fi networks through NetworkManager. The same controls are in **Settings → Network**. With dhcpcd or static networking, the window
   shows interfaces and their addresses. **Network tools** opens the system
-  manager's client when available. Click the Bluetooth icon to open Blueman or
-  the BlueZ command-line tool.
+  manager's client when available. Click the Bluetooth icon to toggle adapters
+  or reconnect paired devices. **Settings → Bluetooth** also supports discovery,
+  pairing and forgetting devices through BlueZ.
 - Volume controls work with PulseAudio or PipeWire's PulseAudio server. On a
   system with no audio setup, install `pipewire-audio pipewire-pulse wireplumber`
   and sign in again.

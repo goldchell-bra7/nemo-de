@@ -1,7 +1,7 @@
 # Build from this directory with makepkg -si.
 pkgname=nemo-de
 pkgver=0.1.0
-pkgrel=7
+pkgrel=8
 pkgdesc='Lightweight Wayland desktop environment based on labwc'
 arch=('x86_64')
 url='https://github.com/goldchell-bra7/nemo-de'
@@ -18,6 +18,8 @@ makedepends=('rust>=1.89')
 optdepends=(
   'pipewire-pulse: sound and panel volume control with PipeWire'
   'pulseaudio: sound and panel volume control with PulseAudio'
+  'bluez: Bluetooth adapter and device management'
+  'bluez-utils: Bluetooth command-line tools'
   'xorg-xwayland: run X11 applications'
 )
 

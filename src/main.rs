@@ -15,7 +15,11 @@ fn main() {
         #[cfg(not(feature = "settings"))]
         "network" => nemo_de::network_tools(),
         "network-tools" => nemo_de::network_tools(),
+        #[cfg(feature = "settings")]
+        "bluetooth" => Err(Command::new("nemo-settings").arg("--bluetooth").exec()),
+        #[cfg(not(feature = "settings"))]
         "bluetooth" => nemo_de::bluetooth(),
+        "bluetooth-tools" => nemo_de::bluetooth(),
         "files" => nemo_de::open_home_folder(),
         "launcher" => launcher(),
         "keyboard-layout" => std::env::args()

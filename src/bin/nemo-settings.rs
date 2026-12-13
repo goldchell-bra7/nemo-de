@@ -1,3 +1,7 @@
+#[path = "nemo-settings/bluetooth.rs"]
+mod bluetooth;
+#[path = "nemo-settings/panel_popup.rs"]
+mod panel_popup;
 #[path = "nemo-settings/network.rs"]
 mod network;
 use gtk::prelude::*;
@@ -61,7 +65,7 @@ fn theme_selector(names: &[String], current: &str) -> gtk::DropDown {
     selector
 }
 
-fn settings(network_page: bool) {
+fn settings(page: Option<&str>) {
     if std::env::var_os("GSK_RENDERER").is_none() {
         std::env::set_var("GSK_RENDERER", "cairo");
     }
@@ -71,8 +75,8 @@ fn settings(network_page: bool) {
         .build();
     app.connect_command_line(|app, command| {
         app.activate();
-        if command.arguments().iter().any(|arg| arg == "network") {
-            app.activate_action("show-network", None);
+        if let Some(page) = command.arguments().get(1).and_then(|arg| arg.to_str()).filter(|page| matches!(*page, "network" | "bluetooth")) {
+            app.activate_action(&format!("show-{page}"), None);
         }
         0
     });
@@ -266,14 +270,17 @@ fn settings(network_page: bool) {
         pages.add_titled(&programs, Some("programs"), "Applications");
 
         pages.add_titled(&network::settings_page(), Some("network"), "Network");
-        let show_network = gtk::gio::SimpleAction::new("show-network", None);
-        let weak_pages = pages.downgrade();
-        show_network.connect_activate(move |_, _| {
-            if let Some(pages) = weak_pages.upgrade() {
-                pages.set_visible_child_name("network");
-            }
-        });
-        app.add_action(&show_network);
+        pages.add_titled(&bluetooth::settings_page(), Some("bluetooth"), "Bluetooth");
+        for page in ["network", "bluetooth"] {
+            let action = gtk::gio::SimpleAction::new(&format!("show-{page}"), None);
+            let weak_pages = pages.downgrade();
+            action.connect_activate(move |_, _| {
+                if let Some(pages) = weak_pages.upgrade() {
+                    pages.set_visible_child_name(page);
+                }
+            });
+            app.add_action(&action);
+        }
 
         let about = settings_page("About");
         about.append(&settings_label(concat!("NemoDE ", env!("CARGO_PKG_VERSION"))));
@@ -401,8 +408,8 @@ fn settings(network_page: bool) {
         window.set_child(Some(&root));
         window.present();
     });
-    if network_page {
-        app.run_with_args(&["nemo-settings", "network"]);
+    if let Some(page) = page {
+        app.run_with_args(&["nemo-settings", page]);
     } else {
         app.run_with_args(&["nemo-settings"]);
     }
@@ -411,7 +418,9 @@ fn settings(network_page: bool) {
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--network") => network::run_popup(),
-        Some("--network-page") => settings(true),
-        _ => settings(false),
+        Some("--network-page") => settings(Some("network")),
+        Some("--bluetooth") => bluetooth::run_popup(),
+        Some("--bluetooth-page") => settings(Some("bluetooth")),
+        _ => settings(None),
     }
 }
