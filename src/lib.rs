@@ -214,33 +214,41 @@ fn write_managed(path: &Path, contents: &str) -> io::Result<()> {
     fs::write(path.with_extension("nemo-de-managed"), "NemoDE\n")
 }
 
-const SHORTCUTS: [(&str, &str); 7] = [
-    ("launcher", "W-space"),
-    ("settings", "W-s"),
-    ("files", "W-e"),
-    ("close", "A-F4"),
-    ("terminal", "W-Return"),
-    ("workspace-left", "W-C-Left"),
-    ("workspace-right", "W-C-Right"),
+pub const SHORTCUTS: &[(&str, &str, &str, &str)] = &[
+    ("launcher", "Applications", "W-space", r#"<action name="Execute" command="nemo-de launcher" />"#),
+    ("settings", "Settings", "W-s", r#"<action name="Execute" command="nemo-de settings" />"#),
+    ("files", "File manager", "W-e", r#"<action name="Execute" command="nemo-de files" />"#),
+    ("close", "Close window", "A-F4", r#"<action name="Close" />"#),
+    ("terminal", "Terminal", "W-Return", r#"<action name="Execute" command="nemo-de terminal" />"#),
+    ("workspace-left", "Previous workspace", "W-C-Left", r#"<action name="GoToDesktop" to="left" wrap="yes" />"#),
+    ("workspace-right", "Next workspace", "W-C-Right", r#"<action name="GoToDesktop" to="right" wrap="yes" />"#),
+    ("workspace-1", "Workspace 1", "W-1", r#"<action name="GoToDesktop" to="1" />"#),
+    ("workspace-2", "Workspace 2", "W-2", r#"<action name="GoToDesktop" to="2" />"#),
+    ("workspace-3", "Workspace 3", "W-3", r#"<action name="GoToDesktop" to="3" />"#),
+    ("workspace-4", "Workspace 4", "W-4", r#"<action name="GoToDesktop" to="4" />"#),
+    ("screenshot", "Screenshot", "Print", r#"<action name="Execute" command="nemo-de screenshot" />"#),
+    ("screenshot-region", "Screenshot of an area", "S-Print", r#"<action name="Execute" command="nemo-de screenshot-region" />"#),
+    ("next-window", "Next window", "A-Tab", r#"<action name="NextWindow" />"#),
+    ("previous-window", "Previous window", "A-S-Tab", r#"<action name="PreviousWindow" />"#),
+    ("show-desktop", "Show desktop", "W-d", r#"<action name="ToggleShowDesktop" />"#),
+    ("lock", "Lock screen", "W-l", r#"<action name="Execute" command="nemo-de lock" />"#),
+    ("maximize", "Maximize window", "W-Up", r#"<action name="Maximize" />"#),
+    ("minimize", "Minimize window", "W-Down", r#"<action name="Iconify" />"#),
 ];
 
-fn shortcut_keys(config: &Config) -> io::Result<[&str; 7]> {
-    let mut keys = [""; 7];
-    for (index, (action, default)) in SHORTCUTS.into_iter().enumerate() {
-        let key = config.shortcuts.get(action).map_or(default, String::as_str);
-        if key.is_empty()
-            || !key
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("Invalid keyboard shortcut for {action}: {key:?}"),
-            ));
+fn shortcut_binding<'a>(config: &'a Config, action: &str, default: &'a str) -> &'a str {
+    config.shortcuts.get(action).map_or(default, String::as_str)
+}
+
+fn shortcut_xml(config: &Config) -> String {
+    let mut xml = String::new();
+    for &(action, _, default, command) in SHORTCUTS {
+        let key = shortcut_binding(config, action, default);
+        if !key.is_empty() {
+            xml.push_str(&format!("    <keybind key=\"{key}\">{command}</keybind>\n"));
         }
-        keys[index] = key;
     }
-    Ok(keys)
+    xml
 }
 
 pub fn validate_config(config: &Config) -> io::Result<()> {
@@ -262,7 +270,13 @@ pub fn validate_config(config: &Config) -> io::Result<()> {
     {
         return Err(io::Error::other("Invalid theme name"));
     }
-    shortcut_keys(config)?;
+    for &(action, _, default, _) in SHORTCUTS {
+        let key = shortcut_binding(config, action, default);
+        if !key.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_')) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData,
+                format!("Invalid keyboard shortcut for {action}: {key:?}")));
+        }
+    }
     Ok(())
 }
 
@@ -368,8 +382,7 @@ fn gtk_settings(config: &Config, dark: bool) {
 
 pub fn generate(config: &Config) -> io::Result<()> {
     validate_config(config)?;
-    let [launcher, settings, files, close, terminal, workspace_left, workspace_right] =
-        shortcut_keys(config)?;
+    let shortcuts = shortcut_xml(config);
     let theme_name = config.gtk_theme.to_ascii_lowercase();
     let dark =
         theme_name.contains("dark") || config.theme == "dark" && !theme_name.contains("light");
@@ -421,17 +434,8 @@ pub fn generate(config: &Config) -> io::Result<()> {
     let themerc = format!("{MARKER}border.width: 1\nwindow.titlebar.padding.width: 5\nwindow.titlebar.padding.height: 1\nwindow.active.border.color: {}\nwindow.inactive.border.color: {foreground}\nwindow.*.title.bg: Solid\nwindow.active.title.bg.color: {active_title}\nwindow.inactive.title.bg.color: {inactive_title}\nwindow.active.label.text.color: {title_text}\nwindow.inactive.label.text.color: {foreground}\nwindow.label.text.justify: Center\nwindow.button.width: 30\nwindow.button.height: 22\nwindow.button.spacing: 2\nwindow.button.hover.bg.color: {}\nwindow.button.hover.bg.corner-radius: 5\nwindow.active.button.unpressed.image.color: {title_text}\nwindow.inactive.button.unpressed.image.color: {foreground}\nwindow.active.shadow.size: 36\nwindow.inactive.shadow.size: 24\nwindow.active.shadow.color: #00000040\nwindow.inactive.shadow.color: #00000030\n", accent, accent);
     write_managed(&theme_dir.join("themerc"), &themerc)?;
     let natural_scroll = if config.touchpad_natural_scroll { "yes" } else { "no" };
-    let rc = format!("<?xml version=\"1.0\"?>\n{XML_MARKER}\n<labwc_config>\n  <theme><name>{window_theme}</name><cornerRadius>8</cornerRadius></theme>\n  <desktops><number>4</number><names><name>1</name><name>2</name><name>3</name><name>4</name></names></desktops>\n  <keyboard>\n    \n    <keybind key=\"{launcher}\"><action name=\"Execute\" command=\"nemo-de launcher\" /></keybind>\n    <keybind key=\"{settings}\"><action name=\"Execute\" command=\"nemo-de settings\" /></keybind>\n    <keybind key=\"{files}\"><action name=\"Execute\" command=\"nemo-de files\" /></keybind>\n    <keybind key=\"{close}\"><action name=\"Close\" /></keybind>\n    <keybind key=\"{terminal}\"><action name=\"Execute\" command=\"nemo-de terminal\" /></keybind>\n    <keybind key=\"W-1\"><action name=\"GoToDesktop\" to=\"1\" /></keybind>\n    <keybind key=\"W-2\"><action name=\"GoToDesktop\" to=\"2\" /></keybind>\n    <keybind key=\"W-3\"><action name=\"GoToDesktop\" to=\"3\" /></keybind>\n    <keybind key=\"W-4\"><action name=\"GoToDesktop\" to=\"4\" /></keybind>\n    <keybind key=\"{workspace_left}\"><action name=\"GoToDesktop\" to=\"left\" wrap=\"yes\" /></keybind>\n    <keybind key=\"{workspace_right}\"><action name=\"GoToDesktop\" to=\"right\" wrap=\"yes\" /></keybind>\n    <keybind key=\"Print\"><action name=\"Execute\" command=\"nemo-de screenshot\" /></keybind>\n    <keybind key=\"S-Print\"><action name=\"Execute\" command=\"nemo-de screenshot-region\" /></keybind>\n  </keyboard>\n  <windowRules><windowRule title=\"NemoDE Applications\" serverDecoration=\"no\" skipTaskbar=\"yes\" skipWindowSwitcher=\"yes\"><action name=\"MoveTo\" x=\"8\" y=\"38\" /></windowRule><windowRule identifier=\"org.nemode.Settings\" title=\"NemoDE Shortcut Recorder\"><action name=\"ToggleKeybinds\" /></windowRule></windowRules>\n  <mouse><default /></mouse>\n  <libinput><device category=\"touchpad\"><naturalScroll>{natural_scroll}</naturalScroll></device></libinput>\n</labwc_config>\n");
+    let rc = format!("<?xml version=\"1.0\"?>\n{XML_MARKER}\n<labwc_config>\n  <theme><name>{window_theme}</name><cornerRadius>8</cornerRadius></theme>\n  <desktops><number>4</number><names><name>1</name><name>2</name><name>3</name><name>4</name></names></desktops>\n  <keyboard>\n{shortcuts}  </keyboard>\n  <windowRules><windowRule title=\"NemoDE Applications\" serverDecoration=\"no\" skipTaskbar=\"yes\" skipWindowSwitcher=\"yes\"><action name=\"MoveTo\" x=\"8\" y=\"38\" /></windowRule><windowRule identifier=\"org.nemode.Settings\" title=\"NemoDE Shortcut Recorder\"><action name=\"ToggleKeybinds\" /></windowRule></windowRules>\n  <mouse><default /></mouse>\n  <libinput><device category=\"touchpad\"><naturalScroll>{natural_scroll}</naturalScroll></device></libinput>\n</labwc_config>\n");
     let mut rc = rc;
-    let extra = r#"
-      <keybind key="A-Tab"><action name="NextWindow"/></keybind>
-      <keybind key="A-S-Tab"><action name="PreviousWindow"/></keybind>
-      <keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>
-      <keybind key="W-l"><action name="Execute" command="nemo-de lock"/></keybind>
-      <keybind key="W-Up"><action name="Maximize"/></keybind>
-      <keybind key="W-Down"><action name="Iconify"/></keybind>
-    "#;
-    rc = rc.replace("</keyboard>", &format!("{extra}</keyboard>"));
     let desktop_profile = dirs::home_dir()
         .ok_or_else(|| io::Error::other("Home directory is unavailable"))?
         .join(".config/pcmanfm-qt/nemo-de/settings.conf");
@@ -471,8 +475,9 @@ pub fn generate(config: &Config) -> io::Result<()> {
         .as_ref()
         .is_some_and(|output| String::from_utf8_lossy(&output.stdout).contains("0.7."))
     {
+        let desktop_key = shortcut_binding(config, "show-desktop", "W-d");
         rc = rc.replace(
-            r#"<keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>"#,
+            &format!(r#"<keybind key="{desktop_key}"><action name="ToggleShowDesktop" /></keybind>"#),
             "",
         );
     }

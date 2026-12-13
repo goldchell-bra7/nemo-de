@@ -195,26 +195,7 @@ fn settings(page: Option<&str>) {
         keyboard.append(&layout_scroll);
         keyboard.append(&settings_label("Select up to four layouts. Alt+Shift switches layouts. No selection uses the system default."));
         keyboard.append(&settings_label("Shortcuts"));
-        let mut shortcut_values = Vec::new();
-        for (action, title, default) in [
-            ("launcher", "Applications", "W-space"),
-            ("settings", "Settings", "W-s"),
-            ("files", "File manager", "W-e"),
-            ("close", "Close window", "A-F4"),
-            ("terminal", "Terminal", "W-Return"),
-            ("workspace-left", "Previous workspace", "W-C-Left"),
-            ("workspace-right", "Next workspace", "W-C-Right"),
-        ] {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            let label = settings_label(title);
-            label.set_hexpand(true);
-            let initial = config.shortcuts.get(action).map(String::as_str).unwrap_or(default);
-            let (button, value) = shortcuts::button(&window, title, initial);
-            row.append(&label);
-            row.append(&button);
-            keyboard.append(&row);
-            shortcut_values.push((action, value));
-        }
+        let shortcut_values = shortcuts::add_rows(&window, &keyboard, &config);
         let keyboard_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .child(&keyboard)
@@ -355,7 +336,7 @@ fn settings(page: Option<&str>) {
                 cursor_theme: cursor_names[cursor_for_save.selected() as usize].clone(),
                 keyboard_layout: selected_layouts.join(","),
                 touchpad_natural_scroll: natural_scroll.is_active(),
-                shortcuts: shortcut_values.iter().map(|(name, value)| (name.to_string(), value.borrow().clone())).collect(),
+                shortcuts: shortcut_values.iter().map(|row| (row.action.to_owned(), row.value.borrow().clone())).collect(),
                 ..current
             };
             if let Err(error) = validate_config(&next) {

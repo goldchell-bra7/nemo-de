@@ -30,6 +30,9 @@ fn labwc_key(key: gdk::Key, state: gdk::ModifierType) -> Option<String> {
 }
 
 fn label(binding: &str) -> String {
+    if binding.is_empty() {
+        return "Not assigned".into();
+    }
     let mut parts = binding.split('-');
     let Some(name) = parts.next_back() else {
         return binding.into();
@@ -47,18 +50,83 @@ fn label(binding: &str) -> String {
     gtk::accelerator_get_label(key, flags).to_string()
 }
 
-pub fn button(
+pub struct ShortcutRow {
+    pub action: &'static str,
+    pub value: RefCell<String>,
+    title: &'static str,
+    button: glib::WeakRef<gtk::Button>,
+}
+
+impl ShortcutRow {
+    fn set(&self, binding: String) {
+        if let Some(button) = self.button.upgrade() {
+            button.set_label(&label(&binding));
+        }
+        *self.value.borrow_mut() = binding;
+    }
+}
+
+fn normalized(binding: &str) -> (Vec<String>, String) {
+    let mut parts = binding.split('-');
+    let key = parts.next_back().unwrap_or_default().to_ascii_lowercase();
+    let mut modifiers: Vec<_> = parts
+        .map(|part| match part.to_ascii_uppercase().as_str() {
+            "MOD1" => "A".to_owned(),
+            "MOD3" => "H".to_owned(),
+            "MOD4" => "W".to_owned(),
+            "MOD5" => "M".to_owned(),
+            other => other.to_owned(),
+        })
+        .collect();
+    modifiers.sort_unstable();
+    modifiers.dedup();
+    (modifiers, key)
+}
+
+pub fn add_rows(
     parent: &gtk::ApplicationWindow,
-    action: &str,
-    initial: &str,
-) -> (gtk::Button, Rc<RefCell<String>>) {
-    let button = gtk::Button::with_label(&label(initial));
-    button.set_tooltip_text(Some("Change shortcut"));
-    let value = Rc::new(RefCell::new(initial.to_owned()));
-    let pending = value.clone();
+    page: &gtk::Box,
+    config: &nemo_de::Config,
+) -> Rc<Vec<ShortcutRow>> {
+    let widgets: Vec<_> = nemo_de::SHORTCUTS
+        .iter()
+        .map(|&(action, title, default, _)| {
+            let initial = config.shortcuts.get(action).map_or(default, String::as_str);
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            let heading = super::settings_label(title);
+            heading.set_hexpand(true);
+            let button = gtk::Button::with_label(&label(initial));
+            button.set_tooltip_text(Some("Change shortcut"));
+            row.append(&heading);
+            row.append(&button);
+            page.append(&row);
+            (
+                button.clone(),
+                ShortcutRow {
+                    action,
+                    title,
+                    value: RefCell::new(initial.to_owned()),
+                    button: button.downgrade(),
+                },
+            )
+        })
+        .collect();
+    let (buttons, rows): (Vec<_>, Vec<_>) = widgets.into_iter().unzip();
+    let rows = Rc::new(rows);
+    for (index, button) in buttons.iter().enumerate() {
+        connect_recorder(parent, button, rows.clone(), index);
+    }
+    rows
+}
+
+fn connect_recorder(
+    parent: &gtk::ApplicationWindow,
+    button: &gtk::Button,
+    rows: Rc<Vec<ShortcutRow>>,
+    index: usize,
+) {
     let parent = parent.downgrade();
-    let action = action.to_owned();
-    button.connect_clicked(move |button| {
+    button.connect_clicked(move |_| {
         let Some(parent) = parent.upgrade() else {
             return;
         };
@@ -70,14 +138,33 @@ pub fn button(
             .build();
         dialog.set_application(parent.application().as_ref());
         dialog.add_button("Cancel", gtk::ResponseType::Cancel);
-        dialog.connect_response(|dialog, _| dialog.close());
+        let reassign = dialog.add_button("Reassign", gtk::ResponseType::Accept);
+        reassign.set_visible(false);
+        dialog.set_default_response(gtk::ResponseType::Cancel);
+        let conflict = Rc::new(RefCell::new(None::<(String, Vec<usize>)>));
+        let response_rows = rows.clone();
+        let response_conflict = conflict.clone();
+        dialog.connect_response(move |dialog, response| {
+            if response == gtk::ResponseType::Accept {
+                if let Some((binding, owners)) = response_conflict.borrow_mut().take() {
+                    for owner in owners {
+                        response_rows[owner].set(String::new());
+                    }
+                    response_rows[index].set(binding);
+                }
+            }
+            dialog.close();
+        });
         let body = dialog.content_area();
         body.set_margin_top(16);
         body.set_margin_bottom(16);
         body.set_margin_start(16);
         body.set_margin_end(16);
         let hint = super::settings_label("Press the new shortcut. Press Esc to cancel.");
-        body.append(&super::settings_label(&format!("Shortcut for {action}")));
+        body.append(&super::settings_label(&format!(
+            "Shortcut for {}",
+            rows[index].title
+        )));
         body.append(&hint);
 
         dialog.connect_map(|dialog| {
@@ -94,8 +181,7 @@ pub fn button(
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak_dialog = dialog.downgrade();
-        let weak_button = button.downgrade();
-        let pending = pending.clone();
+        let rows = rows.clone();
         keys.connect_key_pressed(move |controller, key, keycode, state| {
             let Some(dialog) = weak_dialog.upgrade() else {
                 return glib::Propagation::Proceed;
@@ -108,6 +194,9 @@ pub fn button(
             if key == gdk::Key::Escape && !state.intersects(modifiers) {
                 dialog.close();
                 return glib::Propagation::Stop;
+            }
+            if conflict.borrow().is_some() {
+                return glib::Propagation::Proceed;
             }
             if let Some(event) = controller
                 .current_event()
@@ -130,11 +219,32 @@ pub fn button(
                     })
                     .unwrap_or(key);
                 if let Some(binding) = labwc_key(key, state) {
-                    if let Some(button) = weak_button.upgrade() {
-                        button.set_label(&label(&binding));
+                    let key = normalized(&binding);
+                    let owners: Vec<_> = rows
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(owner, row)| {
+                            (owner != index && normalized(&row.value.borrow()) == key)
+                                .then_some(owner)
+                        })
+                        .collect();
+                    if owners.is_empty() {
+                        rows[index].set(binding);
+                        dialog.close();
+                    } else {
+                        let names = owners
+                            .iter()
+                            .map(|owner| rows[*owner].title)
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        hint.set_text(&format!(
+                            "{} is assigned to {names}. Reassign it to {}?",
+                            label(&binding),
+                            rows[index].title
+                        ));
+                        *conflict.borrow_mut() = Some((binding, owners));
+                        reassign.set_visible(true);
                     }
-                    *pending.borrow_mut() = binding;
-                    dialog.close();
                 } else {
                     hint.set_text("This key cannot be used. Try another key or press Esc.");
                 }
@@ -144,7 +254,6 @@ pub fn button(
         dialog.add_controller(keys);
         dialog.present();
     });
-    (button, value)
 }
 
 #[cfg(test)]

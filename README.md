@@ -71,7 +71,7 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
 
 ## Screenshots
 
-Press `Print` to capture the entire screen or `Shift+Print` to select an area.
+By default, press `Print` to capture the entire screen or `Shift+Print` to select an area.
 NemoDE saves a PNG in the `Screenshots` folder under your Pictures directory,
 copies it to the clipboard, and shows a notification with the saved path.
 Press `Esc` to cancel area selection.
@@ -81,6 +81,8 @@ Press `Esc` to cancel area selection.
 Open the menu with `Super+Space` or Settings with `Super+S`. Set your theme,
 wallpaper, default apps and keyboard shortcuts there. To change a shortcut,
 select it under **Keyboard & Input**, press the new combination, then save.
+If the shortcut is in use, Settings names its current action and lets you
+reassign it or cancel.
 If you prefer editing a
 file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
 session. Wallpaper changes take effect at the next sign-in. Theme keys are also
