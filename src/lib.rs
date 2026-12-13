@@ -1101,7 +1101,7 @@ pub fn open_home_folder() -> io::Result<()> {
     .map_err(io::Error::other)
 }
 
-fn service_is_running(name: &str) -> bool {
+pub fn service_is_running(name: &str) -> bool {
     let Ok(bus) = gio::bus_get_sync(gio::BusType::System, None::<&gio::Cancellable>) else {
         return false;
     };
@@ -1121,7 +1121,7 @@ fn service_is_running(name: &str) -> bool {
     == Some((true,))
 }
 
-pub fn network() -> io::Result<()> {
+pub fn network_tools() -> io::Result<()> {
     let available = |program| gio::glib::find_program_in_path(program).is_some();
     let manager = [
         ("org.freedesktop.NetworkManager", "nmtui"),

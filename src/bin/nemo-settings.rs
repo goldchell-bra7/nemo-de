@@ -1,3 +1,5 @@
+#[path = "nemo-settings/network.rs"]
+mod network;
 use gtk::prelude::*;
 use nemo_de::{apply_settings, load_config, reload_appearance, validate_config, Config};
 
@@ -381,5 +383,9 @@ fn settings() {
 }
 
 fn main() {
-    settings();
+    if std::env::args().nth(1).as_deref() == Some("--network") {
+        network::run();
+    } else {
+        settings();
+    }
 }

@@ -10,7 +10,11 @@ fn main() {
         "screenshot" => screenshot(false),
         "screenshot-region" => screenshot(true),
         "terminal" => terminal(),
-        "network" => nemo_de::network(),
+        #[cfg(feature = "settings")]
+        "network" => Err(Command::new("nemo-settings").arg("--network").exec()),
+        #[cfg(not(feature = "settings"))]
+        "network" => nemo_de::network_tools(),
+        "network-tools" => nemo_de::network_tools(),
         "bluetooth" => nemo_de::bluetooth(),
         "files" => nemo_de::open_home_folder(),
         "launcher" => launcher(),
