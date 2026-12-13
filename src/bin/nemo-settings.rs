@@ -67,6 +67,58 @@ fn theme_selector(names: &[String], current: &str) -> gtk::DropDown {
     selector
 }
 
+fn settings_sidebar(stack: &gtk::Stack) -> gtk::ListBox {
+    let sidebar = gtk::ListBox::new();
+    sidebar.add_css_class("navigation-sidebar");
+    sidebar.set_selection_mode(gtk::SelectionMode::Browse);
+    sidebar.set_width_request(185);
+    sidebar.update_property(&[gtk::accessible::Property::Label("Settings sections")]);
+    let pages = stack.pages();
+    for index in 0..pages.n_items() {
+        let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else { continue };
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        row.set_margin_top(9);
+        row.set_margin_bottom(9);
+        row.set_margin_start(12);
+        row.set_margin_end(12);
+        if let Some(name) = page.icon_name() {
+            let icon = gtk::Image::from_icon_name(&name);
+            icon.set_pixel_size(16);
+            row.append(&icon);
+        }
+        let label = gtk::Label::new(page.title().as_deref());
+        label.set_xalign(0.0);
+        row.append(&label);
+        sidebar.append(&row);
+    }
+    let initial = sidebar.row_at_index(0);
+    sidebar.select_row(initial.as_ref());
+
+    let weak_stack = stack.downgrade();
+    sidebar.connect_row_selected(move |_, row| {
+        let (Some(stack), Some(row)) = (weak_stack.upgrade(), row) else { return };
+        if let Some(page) = stack.pages().item(row.index() as u32).and_downcast::<gtk::StackPage>() {
+            let child = page.child();
+            if stack.visible_child().as_ref() != Some(&child) {
+                stack.set_visible_child(&child);
+            }
+        }
+    });
+    let weak_sidebar = sidebar.downgrade();
+    stack.connect_visible_child_notify(move |stack| {
+        let (Some(sidebar), Some(child)) = (weak_sidebar.upgrade(), stack.visible_child()) else { return };
+        let pages = stack.pages();
+        for index in 0..pages.n_items() {
+            let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else { continue };
+            if page.child() == child {
+                sidebar.select_row(sidebar.row_at_index(index as i32).as_ref());
+                break;
+            }
+        }
+    });
+    sidebar
+}
+
 fn settings(page: Option<&str>) {
     if std::env::var_os("GSK_RENDERER").is_none() {
         std::env::set_var("GSK_RENDERER", "cairo");
@@ -159,7 +211,8 @@ fn settings(page: Option<&str>) {
         let pages = gtk::Stack::new();
         pages.set_hexpand(true);
         pages.set_vexpand(true);
-        pages.add_titled(&box_, Some("appearance"), "Appearance");
+        pages.add_titled(&box_, Some("appearance"), "Appearance")
+            .set_icon_name("preferences-desktop-appearance-symbolic");
 
         let keyboard = settings_page("Keyboard & Input");
         let natural_scroll = gtk::CheckButton::with_label("Natural scrolling on the touchpad");
@@ -199,7 +252,8 @@ fn settings(page: Option<&str>) {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .child(&keyboard)
             .build();
-        pages.add_titled(&keyboard_scroll, Some("input"), "Keyboard & Input");
+        pages.add_titled(&keyboard_scroll, Some("input"), "Keyboard & Input")
+            .set_icon_name("input-keyboard-symbolic");
 
         let programs = settings_page("Applications");
         programs.append(&settings_label("Choose the applications used to open links and files."));
@@ -253,10 +307,13 @@ fn settings(page: Option<&str>) {
             }
             choices.push((types, apps, selector));
         }
-        pages.add_titled(&programs, Some("programs"), "Applications");
+        pages.add_titled(&programs, Some("programs"), "Applications")
+            .set_icon_name("view-app-grid-symbolic");
 
-        pages.add_titled(&network::settings_page(), Some("network"), "Network");
-        pages.add_titled(&bluetooth::settings_page(), Some("bluetooth"), "Bluetooth");
+        pages.add_titled(&network::settings_page(), Some("network"), "Network")
+            .set_icon_name("network-wireless-symbolic");
+        pages.add_titled(&bluetooth::settings_page(), Some("bluetooth"), "Bluetooth")
+            .set_icon_name("bluetooth-symbolic");
         for page in ["network", "bluetooth"] {
             let action = gtk::gio::SimpleAction::new(&format!("show-{page}"), None);
             let weak_pages = pages.downgrade();
@@ -274,11 +331,10 @@ fn settings(page: Option<&str>) {
             .map(|name| name.to_string()).unwrap_or_else(|| "Linux".into())));
         about.append(&settings_label(&format!("Architecture: {}", std::env::consts::ARCH)));
         about.append(&settings_label("Desktop session: Wayland · labwc"));
-        pages.add_titled(&about, Some("about"), "About");
+        pages.add_titled(&about, Some("about"), "About")
+            .set_icon_name("dialog-information-symbolic");
 
-        let sidebar = gtk::StackSidebar::new();
-        sidebar.set_stack(&pages);
-        sidebar.set_width_request(185);
+        let sidebar = settings_sidebar(&pages);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.append(&sidebar);
         body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
