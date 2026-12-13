@@ -142,6 +142,10 @@ fn settings() {
         pages.add_titled(&box_, Some("appearance"), "Appearance");
 
         let keyboard = settings_page("Keyboard & Input");
+        let natural_scroll = gtk::CheckButton::with_label("Natural scrolling on the touchpad");
+        natural_scroll.set_active(config.touchpad_natural_scroll);
+        keyboard.append(&natural_scroll);
+        keyboard.append(&settings_label("When enabled, content follows your fingers."));
         keyboard.append(&settings_label("Keyboard layouts"));
         let layout_list = gtk::Box::new(gtk::Orientation::Vertical, 3);
         let mut layout_choices = Vec::new();
@@ -313,6 +317,7 @@ fn settings() {
                 icon_theme: icon_names[icon_for_save.selected() as usize].clone(),
                 cursor_theme: cursor_names[cursor_for_save.selected() as usize].clone(),
                 keyboard_layout: selected_layouts.join(","),
+                touchpad_natural_scroll: natural_scroll.is_active(),
                 shortcuts: shortcut_entries.iter().map(|(name, entry)| (name.to_string(), entry.text().to_string())).collect(),
                 ..current
             };
