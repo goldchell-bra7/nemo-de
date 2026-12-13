@@ -80,19 +80,19 @@ fn push(history: &History, value: f64) {
 }
 
 fn render(
-    list: &gtk::ListBox,
+    model: &gtk::ListStore,
+    selection: &gtk::TreeSelection,
     sample: &Sample,
     query: &str,
     sort: u32,
-    selected: &Rc<RefCell<Option<Process>>>,
-    rows: &Rc<RefCell<Vec<Process>>>,
 ) {
-    let restore_focus = list.selected_row().is_some_and(|row| row.has_focus());
-    let old_pid = selected.borrow().as_ref().map(|p| (p.pid, p.started));
-    while let Some(child) = list.first_child() {
-        list.remove(&child);
-    }
-    rows.borrow_mut().clear();
+    let old = selection
+        .selected()
+        .and_then(|(model, iter)| model.get_value(&iter, 4).get::<glib::BoxedAnyObject>().ok())
+        .map(|item| {
+            let p = item.borrow::<Process>();
+            (p.pid, p.started)
+        });
     let query = query.to_lowercase();
     let mut processes: Vec<_> = sample
         .processes
@@ -101,11 +101,7 @@ fn render(
         .collect();
     processes.sort_by(|a, b| match sort {
         1 => b.memory.cmp(&a.memory).then(a.pid.cmp(&b.pid)),
-        2 => a
-            .name
-            .to_lowercase()
-            .cmp(&b.name.to_lowercase())
-            .then(a.pid.cmp(&b.pid)),
+        2 => a.name.cmp(&b.name).then(a.pid.cmp(&b.pid)),
         3 => a.pid.cmp(&b.pid),
         _ => b
             .cpu
@@ -113,42 +109,46 @@ fn render(
             .then(b.memory.cmp(&a.memory))
             .then(a.pid.cmp(&b.pid)),
     });
-    for p in processes {
-        let row = gtk::ListBoxRow::new();
-        let columns = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        columns.set_margin_top(5);
-        columns.set_margin_bottom(5);
-        columns.set_margin_start(10);
-        columns.set_margin_end(10);
-        let name = gtk::Label::new(Some(&p.name));
-        name.set_hexpand(true);
-        name.set_xalign(0.0);
-        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        name.set_width_chars(16);
-        name.set_tooltip_text(Some(&p.name));
-        columns.append(&name);
-        for (text, width) in [
-            (p.pid.to_string(), 8),
-            (format!("{:.1}%", p.cpu), 9),
-            (size(p.memory as f64), 13),
-        ] {
-            let label = gtk::Label::new(Some(&text));
-            label.set_width_chars(width);
-            label.set_xalign(1.0);
-            columns.append(&label);
+    let selected_index =
+        old.and_then(|key| processes.iter().position(|p| (p.pid, p.started) == key));
+    for (index, process) in processes.iter().enumerate() {
+        let iter = model
+            .iter_nth_child(None, index as i32)
+            .unwrap_or_else(|| model.append());
+        let unchanged = model
+            .get_value(&iter, 4)
+            .get::<glib::BoxedAnyObject>()
+            .ok()
+            .is_some_and(|item| {
+                let old = item.borrow::<Process>();
+                old.pid == process.pid
+                    && old.started == process.started
+                    && old.name == process.name
+                    && old.memory == process.memory
+                    && (old.cpu * 10.0).round() == (process.cpu * 10.0).round()
+            });
+        if unchanged {
+            continue;
         }
-        row.set_child(Some(&columns));
-        rows.borrow_mut().push(p.clone());
-        list.append(&row);
-        if old_pid == Some((p.pid, p.started)) {
-            list.select_row(Some(&row));
-            if restore_focus {
-                row.grab_focus();
-            }
-        }
+        let item = glib::BoxedAnyObject::new((*process).clone());
+        model.set(
+            &iter,
+            &[
+                (0, &process.name),
+                (1, &process.pid),
+                (2, &format!("{:.1}%", process.cpu)),
+                (3, &size(process.memory as f64)),
+                (4, &item),
+            ],
+        );
     }
-    if list.selected_row().is_none() {
-        *selected.borrow_mut() = None;
+    while let Some(iter) = model.iter_nth_child(None, processes.len() as i32) {
+        model.remove(&iter);
+    }
+    if let Some(index) = selected_index {
+        selection.select_path(&gtk::TreePath::from_indices(&[index as i32]));
+    } else {
+        selection.unselect_all();
     }
 }
 
@@ -192,8 +192,6 @@ fn build(app: &gtk::Application) {
         .default_width(790)
         .default_height(610)
         .build();
-    let header = gtk::HeaderBar::new();
-    window.set_titlebar(Some(&header));
     let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
     root.set_margin_top(16);
     root.set_margin_bottom(16);
@@ -223,23 +221,42 @@ fn build(app: &gtk::Application) {
     toolbar.append(&sort);
     toolbar.append(&paused);
     root.append(&toolbar);
-    let headings = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    headings.set_margin_start(10);
-    headings.set_margin_end(10);
-    let name = gtk::Label::new(Some("Process"));
-    name.set_hexpand(true);
-    name.set_xalign(0.0);
-    headings.append(&name);
-    for (text, width) in [("PID", 8), ("CPU", 9), ("Memory", 13)] {
-        let label = gtk::Label::new(Some(text));
-        label.set_width_chars(width);
-        label.set_xalign(1.0);
-        headings.append(&label);
-    }
-    root.append(&headings);
-    let list = gtk::ListBox::new();
-    list.set_selection_mode(gtk::SelectionMode::Single);
+    // Cell renderers draw the visible rows without a widget per process/cell.
+    let model = gtk::ListStore::new(&[
+        String::static_type(),
+        u32::static_type(),
+        String::static_type(),
+        String::static_type(),
+        glib::BoxedAnyObject::static_type(),
+    ]);
+    let list = gtk::TreeView::with_model(&model);
+    list.set_enable_search(false);
+    list.set_fixed_height_mode(true);
     list.add_css_class("processes");
+    let selection = list.selection();
+    selection.set_mode(gtk::SelectionMode::Single);
+    for (field, title) in ["Process", "PID", "CPU", "Memory"].iter().enumerate() {
+        let renderer = gtk::CellRendererText::new();
+        renderer.set_xalign(if field == 0 { 0.0 } else { 1.0 });
+        renderer.set_ypad(5);
+        if field == 0 {
+            renderer.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
+        let column = gtk::TreeViewColumn::new();
+        column.set_title(title);
+        column.pack_start(&renderer, true);
+        column.add_attribute(&renderer, "text", field as i32);
+        column.set_sizing(gtk::TreeViewColumnSizing::Fixed);
+        column.set_fixed_width(if field == 0 {
+            340
+        } else if field == 3 {
+            125
+        } else {
+            95
+        });
+        column.set_expand(field == 0);
+        list.append_column(&column);
+    }
     let scroll = gtk::ScrolledWindow::builder()
         .child(&list)
         .vexpand(true)
@@ -260,38 +277,45 @@ fn build(app: &gtk::Application) {
     root.append(&footer);
     window.set_child(Some(&root));
     let selected: Rc<RefCell<Option<Process>>> = Rc::new(RefCell::new(None));
-    let rows: Rc<RefCell<Vec<Process>>> = Rc::new(RefCell::new(Vec::new()));
     let latest = Rc::new(RefCell::new(Sample::default()));
     let update: Rc<dyn Fn()> = {
-        let list = list.clone();
-        let search = search.clone();
-        let sort = sort.clone();
+        let model = model.clone();
+        let selection = selection.clone();
+        let search = search.downgrade();
+        let sort = sort.downgrade();
         let latest = latest.clone();
-        let selected = selected.clone();
-        let rows = rows.clone();
         Rc::new(move || {
-            render(
-                &list,
-                &latest.borrow(),
-                search.text().as_str(),
-                sort.selected(),
-                &selected,
-                &rows,
-            )
+            if let (Some(search), Some(sort)) = (search.upgrade(), sort.upgrade()) {
+                render(
+                    &model,
+                    &selection,
+                    &latest.borrow(),
+                    search.text().as_str(),
+                    sort.selected(),
+                );
+            }
         })
     };
     let refresh = update.clone();
     search.connect_search_changed(move |_| refresh());
     let refresh = update.clone();
     sort.connect_selected_notify(move |_| refresh());
-    let button = end.clone();
-    let selection = selected.clone();
-    list.connect_row_selected(move |_, row| {
-        *selection.borrow_mut() = row.and_then(|r| rows.borrow().get(r.index() as usize).cloned());
-        button.set_sensitive(selection.borrow().is_some());
+    let button = end.downgrade();
+    let current = selected.clone();
+    selection.connect_changed(move |selection| {
+        *current.borrow_mut() = selection
+            .selected()
+            .and_then(|(model, iter)| model.get_value(&iter, 4).get::<glib::BoxedAnyObject>().ok())
+            .map(|item| item.borrow::<Process>().clone());
+        if let Some(button) = button.upgrade() {
+            button.set_sensitive(current.borrow().is_some());
+        }
     });
-    let parent = window.clone();
+    let parent = window.downgrade();
     end.connect_clicked(move |_| {
+        let Some(parent) = parent.upgrade() else {
+            return;
+        };
         let Some(process) = selected.borrow().clone() else {
             return;
         };
@@ -337,7 +361,7 @@ fn build(app: &gtk::Application) {
         }
     });
     let weak = window.downgrade();
-    glib::timeout_add_local(Duration::from_millis(200), move || {
+    glib::timeout_add_local(Duration::from_secs(2), move || {
         if weak.upgrade().is_none() {
             return glib::ControlFlow::Break;
         }
