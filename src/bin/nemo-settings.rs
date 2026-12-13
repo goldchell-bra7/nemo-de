@@ -194,7 +194,6 @@ fn settings(page: Option<&str>) {
             .hscrollbar_policy(gtk::PolicyType::Never).build();
         keyboard.append(&layout_scroll);
         keyboard.append(&settings_label("Select up to four layouts. Alt+Shift switches layouts. No selection uses the system default."));
-        keyboard.append(&settings_label("Shortcuts"));
         let shortcut_values = shortcuts::add_rows(&window, &keyboard, &config);
         let keyboard_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -336,9 +335,9 @@ fn settings(page: Option<&str>) {
                 cursor_theme: cursor_names[cursor_for_save.selected() as usize].clone(),
                 keyboard_layout: selected_layouts.join(","),
                 touchpad_natural_scroll: natural_scroll.is_active(),
-                shortcuts: shortcut_values.iter().map(|row| (row.action.to_owned(), row.value.borrow().clone())).collect(),
                 ..current
             };
+            shortcut_values.save_into(&mut next);
             if let Err(error) = validate_config(&next) {
                 status_for_save.set_text(&error.to_string());
                 return;

@@ -83,7 +83,8 @@ wallpaper, default apps and keyboard shortcuts there. To change a shortcut,
 select it under **Keyboard & Input**, press the new combination, then save.
 If the shortcut is in use, Settings names its current action and lets you
 reassign it or cancel. Use **Clear** to remove a shortcut or **Restore Default**
-to restore it for that action.
+to restore it for that action. Use **Add Application Shortcut** to choose an
+installed application and record a shortcut that launches it.
 If you prefer editing a
 file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
 session. Wallpaper changes take effect at the next sign-in. Theme keys are also
