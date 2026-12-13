@@ -10,6 +10,8 @@ fn main() {
         "screenshot" => screenshot(false),
         "screenshot-region" => screenshot(true),
         "terminal" => terminal(),
+        "network" => nemo_de::network(),
+        "bluetooth" => nemo_de::bluetooth(),
         "files" => nemo_de::open_home_folder(),
         "launcher" => launcher(),
         "keyboard-layout" => std::env::args()
@@ -23,7 +25,7 @@ fn main() {
             .and_then(|config| generate(&config))
             .and_then(|_| reload_appearance()),
         _ => {
-            eprintln!("Usage: nemo-de [session|settings|files|launcher|calendar|lock|suspend|screenshot|screenshot-region|apply]");
+            eprintln!("Usage: nemo-de [session|settings|files|network|bluetooth|launcher|calendar|lock|suspend|screenshot|screenshot-region|apply]");
             std::process::exit(2);
         }
     };

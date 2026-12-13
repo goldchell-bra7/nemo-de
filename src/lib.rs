@@ -623,13 +623,15 @@ fi
     "format-disconnected": "",
     "tooltip-format-wifi": "{essid} · {signalStrength}%",
     "tooltip-format-ethernet": "Ethernet · {ifname}",
-    "tooltip-format-disconnected": "Disconnected"
+    "tooltip-format-disconnected": "Disconnected",
+    "on-click": "nemo-de network"
   },
   "bluetooth": {
     "format": "", "format-connected": "",
-    "format-disabled": "", "format-off": "",
+    "format-disabled": "", "format-off": "",
     "tooltip-format": "Bluetooth · {status}",
-    "tooltip-format-connected": "{device_alias}"
+    "tooltip-format-connected": "{device_alias}",
+    "on-click": "nemo-de bluetooth"
   },
   "group/volume": {
     "orientation": "horizontal",
@@ -1097,6 +1099,74 @@ pub fn open_home_folder() -> io::Result<()> {
         None::<&gio::AppLaunchContext>,
     )
     .map_err(io::Error::other)
+}
+
+fn service_is_running(name: &str) -> bool {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::System, None::<&gio::Cancellable>) else {
+        return false;
+    };
+    bus.call_sync(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "NameHasOwner",
+        Some(&(name,).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        1_000,
+        None::<&gio::Cancellable>,
+    )
+    .ok()
+    .and_then(|reply| reply.get::<(bool,)>())
+    == Some((true,))
+}
+
+pub fn network() -> io::Result<()> {
+    let available = |program| gio::glib::find_program_in_path(program).is_some();
+    let manager = [
+        ("org.freedesktop.NetworkManager", "nmtui"),
+        ("net.connman", "connmanctl"),
+        ("net.connman.iwd", "iwctl"),
+    ]
+    .into_iter()
+    .find(|(service, _)| service_is_running(service));
+    if let Some((_, program)) = manager {
+        if available(program) {
+            return Err(Command::new("foot").arg(program).exec());
+        }
+    } else if available("wpa_cli")
+        && Command::new("wpa_cli")
+            .arg("ping")
+            .output()
+            .is_ok_and(|output| output.status.success() && output.stdout.ends_with(b"PONG\n"))
+    {
+        return Err(Command::new("foot").arg("wpa_cli").exec());
+    }
+
+    Err(Command::new("foot")
+        .args([
+            "--hold",
+            "sh",
+            "-c",
+            "printf 'Network interfaces\n'; ip -brief address; printf '\nDefault routes\n'; ip route show default; ip -6 route show default; printf '\nManage this connection through your system network configuration.\n'",
+        ])
+        .exec())
+}
+
+pub fn bluetooth() -> io::Result<()> {
+    if gio::glib::find_program_in_path("blueman-manager").is_some() {
+        return Err(Command::new("blueman-manager").exec());
+    }
+    if gio::glib::find_program_in_path("bluetoothctl").is_some() && service_is_running("org.bluez") {
+        return Err(Command::new("foot").arg("bluetoothctl").exec());
+    }
+    Err(Command::new("foot")
+        .args([
+            "--hold",
+            "printf",
+            "Bluetooth management requires a running BlueZ service and bluetoothctl, or Blueman.\n",
+        ])
+        .exec())
 }
 
 pub fn terminal() -> io::Result<()> {

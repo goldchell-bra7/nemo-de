@@ -51,6 +51,10 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
 <details>
 <summary>Audio, layout indicator, updates and removal</summary>
 
+- Click the network icon to open the available NetworkManager, ConnMan, iwd or
+  wpa_supplicant client. With dhcpcd alone or static networking, it shows
+  interfaces and default routes. Click the Bluetooth icon to open Blueman or
+  the BlueZ command-line tool when available.
 - Volume controls work with PulseAudio or PipeWire's PulseAudio server. On a
   system with no audio setup, install `pipewire-audio pipewire-pulse wireplumber`
   and sign in again.

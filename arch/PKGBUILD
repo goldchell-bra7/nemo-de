@@ -1,7 +1,7 @@
 # Build from this directory with makepkg -si.
 pkgname=nemo-de
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Lightweight Wayland desktop environment based on labwc'
 arch=('x86_64')
 url='https://github.com/goldchell-bra7/nemo-de'
