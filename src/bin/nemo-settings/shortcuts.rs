@@ -60,9 +60,9 @@ enum Action {
 }
 
 struct ShortcutRow {
-    action: Action,
+    action: RefCell<Action>,
     value: RefCell<String>,
-    title: String,
+    heading: gtk::Label,
     button: glib::WeakRef<gtk::Button>,
 }
 
@@ -75,7 +75,7 @@ impl Shortcuts {
         config.command_shortcuts.clear();
         for row in self.0.borrow().iter() {
             let key = row.value.borrow().clone();
-            match &row.action {
+            match &*row.action.borrow() {
                 Action::BuiltIn { id, .. } => {
                     config.shortcuts.insert((*id).into(), key);
                 }
@@ -114,16 +114,25 @@ impl Shortcuts {
         row.append(&button);
         let custom = !matches!(&action, Action::BuiltIn { .. });
         let state = Rc::new(ShortcutRow {
-            action,
-            title,
+            action: RefCell::new(action),
+            heading,
             value: RefCell::new(key.to_owned()),
             button: button.downgrade(),
         });
         self.0.borrow_mut().push(state.clone());
         connect_recorder(parent, &button, self.0.clone(), state.clone());
         if custom {
+            let edit = gtk::Button::with_label("Edit");
+            let weak_parent = parent.downgrade();
+            let edited = state.clone();
+            edit.connect_clicked(move |_| {
+                if let Some(parent) = weak_parent.upgrade() {
+                    edited.edit_action(&parent);
+                }
+            });
+            row.append(&edit);
             let remove = gtk::Button::with_label("Remove");
-            remove.set_tooltip_text(Some(&format!("Remove shortcut for {}", state.title)));
+            remove.set_tooltip_text(Some("Remove shortcut"));
             let weak_row = row.downgrade();
             let weak_page = page.downgrade();
             let rows = self.0.clone();
@@ -142,6 +151,22 @@ impl Shortcuts {
 }
 
 impl ShortcutRow {
+    fn edit_action(self: &Rc<Self>, parent: &gtk::ApplicationWindow) {
+        let state = self.clone();
+        match &*self.action.borrow() {
+            Action::App(current) => choose_app(parent, Some(current), move |name, id| {
+                state.heading.set_text(&name);
+                *state.action.borrow_mut() = Action::App(id);
+            }),
+            Action::Command(current) => choose_command(parent, Some(current), move |command| {
+                state.heading.set_text(&command);
+                state.heading.set_tooltip_text(Some(&command));
+                *state.action.borrow_mut() = Action::Command(command);
+            }),
+            Action::BuiltIn { .. } => {}
+        }
+    }
+
     fn set(&self, binding: String) {
         if let Some(button) = self.button.upgrade() {
             button.set_label(&label(&binding));
@@ -209,7 +234,23 @@ pub fn add_rows(
     let custom_shortcuts = shortcuts.clone();
     add_command.connect_clicked(move |_| {
         if let (Some(parent), Some(custom)) = (weak_parent.upgrade(), weak_custom.upgrade()) {
-            choose_command(&parent, &custom, custom_shortcuts.clone());
+            let weak_parent = parent.downgrade();
+            let weak_custom = custom.downgrade();
+            let shortcuts = custom_shortcuts.clone();
+            choose_command(&parent, None, move |command| {
+                if let (Some(parent), Some(custom)) = (weak_parent.upgrade(), weak_custom.upgrade())
+                {
+                    shortcuts
+                        .append(
+                            &parent,
+                            &custom,
+                            Action::Command(command.clone()),
+                            command,
+                            "",
+                        )
+                        .emit_clicked();
+                }
+            });
         }
     });
     let weak_parent = parent.downgrade();
@@ -217,7 +258,17 @@ pub fn add_rows(
     let custom_shortcuts = shortcuts.clone();
     add.connect_clicked(move |_| {
         if let (Some(parent), Some(custom)) = (weak_parent.upgrade(), weak_custom.upgrade()) {
-            choose_app(&parent, &custom, custom_shortcuts.clone());
+            let weak_parent = parent.downgrade();
+            let weak_custom = custom.downgrade();
+            let shortcuts = custom_shortcuts.clone();
+            choose_app(&parent, None, move |name, id| {
+                if let (Some(parent), Some(custom)) = (weak_parent.upgrade(), weak_custom.upgrade())
+                {
+                    shortcuts
+                        .append(&parent, &custom, Action::App(id), name, "")
+                        .emit_clicked();
+                }
+            });
         }
     });
     page.append(&super::settings_label("Desktop shortcuts"));
@@ -234,22 +285,38 @@ pub fn add_rows(
     shortcuts
 }
 
-fn choose_command(parent: &gtk::ApplicationWindow, page: &gtk::Box, shortcuts: Shortcuts) {
+fn choose_command(
+    parent: &gtk::ApplicationWindow,
+    current: Option<&str>,
+    accept: impl Fn(String) + 'static,
+) {
     let dialog = gtk::Dialog::builder()
-        .title("Enter Command")
+        .title(if current.is_some() {
+            "Edit Command"
+        } else {
+            "Enter Command"
+        })
         .transient_for(parent)
         .modal(true)
         .destroy_with_parent(true)
         .build();
     dialog.add_button("Cancel", gtk::ResponseType::Cancel);
-    let add = dialog.add_button("Add Shortcut", gtk::ResponseType::Accept);
-    add.set_sensitive(false);
+    let add = dialog.add_button(
+        if current.is_some() {
+            "Save"
+        } else {
+            "Add Shortcut"
+        },
+        gtk::ResponseType::Accept,
+    );
+    add.set_sensitive(current.is_some_and(nemo_de::valid_shortcut_command));
     dialog.set_default_response(gtk::ResponseType::Accept);
     let entry = gtk::Entry::builder()
         .placeholder_text("Command")
         .width_chars(36)
         .activates_default(true)
         .build();
+    entry.set_text(current.unwrap_or_default());
     let body = dialog.content_area();
     body.set_spacing(8);
     body.set_margin_top(16);
@@ -261,30 +328,23 @@ fn choose_command(parent: &gtk::ApplicationWindow, page: &gtk::Box, shortcuts: S
     entry.connect_changed(move |entry| {
         add.set_sensitive(nemo_de::valid_shortcut_command(entry.text().as_str()));
     });
-    let weak_parent = parent.downgrade();
-    let weak_page = page.downgrade();
     let command_entry = entry.clone();
     dialog.connect_response(move |dialog, response| {
         let command = command_entry.text().to_string();
         dialog.close();
         if response == gtk::ResponseType::Accept && nemo_de::valid_shortcut_command(&command) {
-            if let (Some(parent), Some(page)) = (weak_parent.upgrade(), weak_page.upgrade()) {
-                let button = shortcuts.append(
-                    &parent,
-                    &page,
-                    Action::Command(command.clone()),
-                    command,
-                    "",
-                );
-                button.emit_clicked();
-            }
+            accept(command);
         }
     });
     dialog.present();
     entry.grab_focus();
 }
 
-fn choose_app(parent: &gtk::ApplicationWindow, page: &gtk::Box, shortcuts: Shortcuts) {
+fn choose_app(
+    parent: &gtk::ApplicationWindow,
+    current: Option<&str>,
+    accept: impl Fn(String, String) + 'static,
+) {
     let mut apps: Vec<_> = gtk::gio::AppInfo::all()
         .into_iter()
         .filter(|app| app.should_show())
@@ -299,14 +359,28 @@ fn choose_app(parent: &gtk::ApplicationWindow, page: &gtk::Box, shortcuts: Short
     let names: Vec<_> = apps.iter().map(|(name, _)| name.as_str()).collect();
     let chooser = gtk::DropDown::from_strings(&names);
     chooser.set_enable_search(true);
+    if let Some(index) = current.and_then(|id| apps.iter().position(|(_, app_id)| app_id == id)) {
+        chooser.set_selected(index as u32);
+    }
     let dialog = gtk::Dialog::builder()
-        .title("Choose Application")
+        .title(if current.is_some() {
+            "Change Application"
+        } else {
+            "Choose Application"
+        })
         .transient_for(parent)
         .modal(true)
         .destroy_with_parent(true)
         .build();
     dialog.add_button("Cancel", gtk::ResponseType::Cancel);
-    let add = dialog.add_button("Add Shortcut", gtk::ResponseType::Accept);
+    let add = dialog.add_button(
+        if current.is_some() {
+            "Save"
+        } else {
+            "Add Shortcut"
+        },
+        gtk::ResponseType::Accept,
+    );
     add.set_sensitive(!apps.is_empty());
     let body = dialog.content_area();
     body.set_margin_top(16);
@@ -318,23 +392,17 @@ fn choose_app(parent: &gtk::ApplicationWindow, page: &gtk::Box, shortcuts: Short
     } else {
         body.append(&chooser);
     }
-    let weak_parent = parent.downgrade();
-    let weak_page = page.downgrade();
+    let selected_app = chooser.clone();
     dialog.connect_response(move |dialog, response| {
         dialog.close();
         if response == gtk::ResponseType::Accept {
-            if let (Some(parent), Some(page), Some((name, id))) = (
-                weak_parent.upgrade(),
-                weak_page.upgrade(),
-                apps.get(chooser.selected() as usize),
-            ) {
-                let button =
-                    shortcuts.append(&parent, &page, Action::App(id.clone()), name.clone(), "");
-                button.emit_clicked();
+            if let Some((name, id)) = apps.get(selected_app.selected() as usize) {
+                accept(name.clone(), id.clone());
             }
         }
     });
     dialog.present();
+    chooser.grab_focus();
 }
 
 fn connect_recorder(
@@ -359,7 +427,7 @@ fn connect_recorder(
         let clear = dialog.add_button("Clear", gtk::ResponseType::Reject);
         clear.set_sensitive(!row.value.borrow().is_empty());
         let reset = dialog.add_button("Restore Default", gtk::ResponseType::Other(1));
-        reset.set_visible(matches!(&row.action, Action::BuiltIn { .. }));
+        reset.set_visible(matches!(&*row.action.borrow(), Action::BuiltIn { .. }));
         let reassign = dialog.add_button("Reassign", gtk::ResponseType::Accept);
         reassign.set_visible(false);
         dialog.set_default_response(gtk::ResponseType::Cancel);
@@ -372,7 +440,7 @@ fn connect_recorder(
         let hint = super::settings_label("Press the new shortcut. Press Esc to cancel.");
         body.append(&super::settings_label(&format!(
             "Shortcut for {}",
-            row.title
+            row.heading.text()
         )));
         body.append(&hint);
 
@@ -397,13 +465,13 @@ fn connect_recorder(
                 } else {
                     let names = owners
                         .iter()
-                        .map(|owner| owner.title.as_str())
+                        .map(|owner| owner.heading.text().to_string())
                         .collect::<Vec<_>>()
                         .join(", ");
                     hint.set_text(&format!(
                         "{} is assigned to {names}. Reassign it to {}?",
                         label(&binding),
-                        row.title
+                        row.heading.text()
                     ));
                     *conflict.borrow_mut() = Some((binding, owners));
                     clear.set_visible(false);
@@ -418,7 +486,7 @@ fn connect_recorder(
         dialog.connect_response(move |dialog, response| {
             match response {
                 gtk::ResponseType::Other(1) => {
-                    if let Action::BuiltIn { default, .. } = &response_row.action {
+                    if let Action::BuiltIn { default, .. } = &*response_row.action.borrow() {
                         response_propose(dialog, (*default).into());
                     }
                     return;
