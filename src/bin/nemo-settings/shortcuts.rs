@@ -54,6 +54,7 @@ pub struct ShortcutRow {
     pub action: &'static str,
     pub value: RefCell<String>,
     title: &'static str,
+    default: &'static str,
     button: glib::WeakRef<gtk::Button>,
 }
 
@@ -105,6 +106,7 @@ pub fn add_rows(
                 ShortcutRow {
                     action,
                     title,
+                    default,
                     value: RefCell::new(initial.to_owned()),
                     button: button.downgrade(),
                 },
@@ -138,23 +140,13 @@ fn connect_recorder(
             .build();
         dialog.set_application(parent.application().as_ref());
         dialog.add_button("Cancel", gtk::ResponseType::Cancel);
+        let clear = dialog.add_button("Clear", gtk::ResponseType::Reject);
+        clear.set_sensitive(!rows[index].value.borrow().is_empty());
+        let reset = dialog.add_button("Restore Default", gtk::ResponseType::Other(1));
         let reassign = dialog.add_button("Reassign", gtk::ResponseType::Accept);
         reassign.set_visible(false);
         dialog.set_default_response(gtk::ResponseType::Cancel);
         let conflict = Rc::new(RefCell::new(None::<(String, Vec<usize>)>));
-        let response_rows = rows.clone();
-        let response_conflict = conflict.clone();
-        dialog.connect_response(move |dialog, response| {
-            if response == gtk::ResponseType::Accept {
-                if let Some((binding, owners)) = response_conflict.borrow_mut().take() {
-                    for owner in owners {
-                        response_rows[owner].set(String::new());
-                    }
-                    response_rows[index].set(binding);
-                }
-            }
-            dialog.close();
-        });
         let body = dialog.content_area();
         body.set_margin_top(16);
         body.set_margin_bottom(16);
@@ -166,6 +158,63 @@ fn connect_recorder(
             rows[index].title
         )));
         body.append(&hint);
+
+        let propose = {
+            let rows = rows.clone();
+            let conflict = conflict.clone();
+            let hint = hint.clone();
+            move |dialog: &gtk::Dialog, binding: String| {
+                let key = normalized(&binding);
+                let owners: Vec<_> = rows
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(owner, row)| {
+                        (owner != index && normalized(&row.value.borrow()) == key).then_some(owner)
+                    })
+                    .collect();
+                if owners.is_empty() {
+                    rows[index].set(binding);
+                    dialog.close();
+                } else {
+                    let names = owners
+                        .iter()
+                        .map(|owner| rows[*owner].title)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    hint.set_text(&format!(
+                        "{} is assigned to {names}. Reassign it to {}?",
+                        label(&binding),
+                        rows[index].title
+                    ));
+                    *conflict.borrow_mut() = Some((binding, owners));
+                    clear.set_visible(false);
+                    reset.set_visible(false);
+                    reassign.set_visible(true);
+                }
+            }
+        };
+        let response_rows = rows.clone();
+        let response_conflict = conflict.clone();
+        let response_propose = propose.clone();
+        dialog.connect_response(move |dialog, response| {
+            match response {
+                gtk::ResponseType::Other(1) => {
+                    response_propose(dialog, response_rows[index].default.to_owned());
+                    return;
+                }
+                gtk::ResponseType::Reject => response_rows[index].set(String::new()),
+                gtk::ResponseType::Accept => {
+                    if let Some((binding, owners)) = response_conflict.borrow_mut().take() {
+                        for owner in owners {
+                            response_rows[owner].set(String::new());
+                        }
+                        response_rows[index].set(binding);
+                    }
+                }
+                _ => {}
+            }
+            dialog.close();
+        });
 
         dialog.connect_map(|dialog| {
             if let Some(surface) = dialog.surface().and_downcast::<gdk::Toplevel>() {
@@ -181,7 +230,6 @@ fn connect_recorder(
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak_dialog = dialog.downgrade();
-        let rows = rows.clone();
         keys.connect_key_pressed(move |controller, key, keycode, state| {
             let Some(dialog) = weak_dialog.upgrade() else {
                 return glib::Propagation::Proceed;
@@ -219,32 +267,7 @@ fn connect_recorder(
                     })
                     .unwrap_or(key);
                 if let Some(binding) = labwc_key(key, state) {
-                    let key = normalized(&binding);
-                    let owners: Vec<_> = rows
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(owner, row)| {
-                            (owner != index && normalized(&row.value.borrow()) == key)
-                                .then_some(owner)
-                        })
-                        .collect();
-                    if owners.is_empty() {
-                        rows[index].set(binding);
-                        dialog.close();
-                    } else {
-                        let names = owners
-                            .iter()
-                            .map(|owner| rows[*owner].title)
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        hint.set_text(&format!(
-                            "{} is assigned to {names}. Reassign it to {}?",
-                            label(&binding),
-                            rows[index].title
-                        ));
-                        *conflict.borrow_mut() = Some((binding, owners));
-                        reassign.set_visible(true);
-                    }
+                    propose(&dialog, binding);
                 } else {
                     hint.set_text("This key cannot be used. Try another key or press Esc.");
                 }
