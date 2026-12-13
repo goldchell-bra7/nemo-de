@@ -213,7 +213,11 @@ fn settings(page: Option<&str>) {
             keyboard.append(&row);
             shortcut_entries.push((action, entry));
         }
-        pages.add_titled(&keyboard, Some("input"), "Keyboard & Input");
+        let keyboard_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&keyboard)
+            .build();
+        pages.add_titled(&keyboard_scroll, Some("input"), "Keyboard & Input");
 
         let programs = settings_page("Applications");
         programs.append(&settings_label("Choose the applications used to open links and files."));
