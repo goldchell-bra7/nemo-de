@@ -1,3 +1,5 @@
+#[path = "nemo-settings/layouts.rs"]
+mod layouts;
 #[path = "nemo-settings/display.rs"]
 mod display;
 #[path = "nemo-settings/shortcuts.rs"]
@@ -222,32 +224,7 @@ fn settings(page: Option<&str>) {
         keyboard.append(&natural_scroll);
         keyboard.append(&settings_label("When enabled, content follows your fingers."));
         keyboard.append(&settings_label("Keyboard layouts"));
-        let layout_list = gtk::Box::new(gtk::Orientation::Vertical, 3);
-        let mut layout_choices = Vec::new();
-        let available = [
-            ("us", "English (US)"), ("gb", "English (UK)"),
-            ("ru", "Russian"), ("ua", "Ukrainian"), ("de", "German"),
-            ("fr", "French"), ("es", "Spanish"), ("pl", "Polish"),
-            ("it", "Italian"), ("pt", "Portuguese"), ("cz", "Czech"),
-            ("tr", "Turkish"), ("jp", "Japanese"),
-        ];
-        let mut layouts: Vec<(String, String)> = available.iter()
-            .map(|(code, name)| (code.to_string(), name.to_string())).collect();
-        for code in config.keyboard_layout.split(',').filter(|code| !code.is_empty()) {
-            if !layouts.iter().any(|(known, _)| known == code) {
-                layouts.push((code.to_string(), code.to_string()));
-            }
-        }
-        for (code, title) in layouts {
-            let toggle = gtk::CheckButton::with_label(&title);
-            toggle.set_active(config.keyboard_layout.split(',').any(|saved| saved == code));
-            layout_list.append(&toggle);
-            layout_choices.push((code, toggle));
-        }
-        let layout_scroll = gtk::ScrolledWindow::builder().child(&layout_list)
-            .min_content_height(130).max_content_height(130)
-            .hscrollbar_policy(gtk::PolicyType::Never).build();
-        keyboard.append(&layout_scroll);
+        let layout_choices = layouts::add_controls(&keyboard, &config.keyboard_layout);
         keyboard.append(&settings_label("Select up to four layouts. Alt+Shift switches layouts. No selection uses the system default."));
         let shortcut_values = shortcuts::add_rows(&window, &keyboard, &config);
         let keyboard_scroll = gtk::ScrolledWindow::builder()
@@ -373,16 +350,6 @@ fn settings(page: Option<&str>) {
                     return;
                 }
             };
-            let selected_layouts: Vec<String> = layout_choices.iter()
-                .filter(|(_, toggle)| toggle.is_active()).map(|(code, _)| code.clone()).collect();
-            if selected_layouts.len() > 4 {
-                status_for_save.set_text("Select no more than four keyboard layouts.");
-                return;
-            }
-            if selected_layouts == ["ru"] {
-                status_for_save.set_text("Russian is the only layout selected. Add English to type commands and passwords using Latin characters.");
-                return;
-            }
             let mut next = Config {
                 theme: if theme_for_save.selected() == 1 {
                     "dark"
@@ -394,7 +361,7 @@ fn settings(page: Option<&str>) {
                 gtk_theme: gtk_names[gtk_for_save.selected() as usize].clone(),
                 icon_theme: icon_names[icon_for_save.selected() as usize].clone(),
                 cursor_theme: cursor_names[cursor_for_save.selected() as usize].clone(),
-                keyboard_layout: selected_layouts.join(","),
+                keyboard_layout: layout_choices.borrow().join(","),
                 touchpad_natural_scroll: natural_scroll.is_active(),
                 ..current
             };

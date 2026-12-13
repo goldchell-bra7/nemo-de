@@ -1,4 +1,7 @@
 pub mod display;
+pub mod keyboard;
+
+use keyboard::configured_layouts;
 
 use gio::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -328,6 +331,7 @@ pub fn validate_config(config: &Config) -> io::Result<()> {
     if config.command_shortcuts.iter().any(|shortcut| !valid_shortcut_command(&shortcut.command)) {
         return Err(io::Error::other("Shortcut commands must be non-empty and on one line"));
     }
+    configured_layouts(&config.keyboard_layout)?;
     Ok(())
 }
 
@@ -630,16 +634,15 @@ fi
     let environment_path = config_dir("labwc").join("environment");
     if !layouts.is_empty() {
         let previous = fs::read_to_string(&environment_path).unwrap_or_default();
-        let previous_order = previous
-            .lines()
-            .find_map(|line| line.strip_prefix("XKB_DEFAULT_LAYOUT="))
-            .and_then(|order| configured_layouts(order).ok());
-        let order = previous_order
-            .filter(|order| {
-                order.len() == layouts.len() && order.iter().all(|code| layouts.contains(code))
-            })
-            .unwrap_or_else(|| layouts.clone());
-        labwc_environment.push_str(&format!("XKB_DEFAULT_LAYOUT={}\n", order.join(",")));
+        let previous_order = keyboard::read_order(&previous);
+        let order = if previous_order.len() == layouts.len()
+            && previous_order.iter().all(|code| layouts.contains(&code.as_str()))
+        {
+            previous_order.iter().map(String::as_str).collect::<Vec<_>>()
+        } else {
+            layouts.clone()
+        };
+        labwc_environment.push_str(&keyboard::write_order(&order));
         if order.len() > 1 {
             labwc_environment.push_str("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n");
         }
@@ -735,16 +738,16 @@ fi
             .replace('"', "\\\"");
         let mut items = String::new();
         let mut actions = String::new();
-        for code in &layouts {
+        for (index, code) in layouts.iter().enumerate() {
             let label = code.to_ascii_uppercase();
             items.push_str(&format!(
-                "<child><object class=\"GtkMenuItem\" id=\"layout-{code}\"><property name=\"label\">{label}</property></object></child>\n"
+                "<child><object class=\"GtkMenuItem\" id=\"layout-{index}\"><property name=\"label\">{label}</property></object></child>\n"
             ));
             if !actions.is_empty() {
                 actions.push_str(", ");
             }
             actions.push_str(&format!(
-                "\"layout-{code}\": \"nemo-de keyboard-layout {code}\""
+                "\"layout-{index}\": \"nemo-de keyboard-layout '{code}'\""
             ));
         }
         write_managed(&menu_path, &format!(
@@ -910,29 +913,6 @@ pub fn reload_appearance() -> io::Result<()> {
     Ok(())
 }
 
-fn configured_layouts(value: &str) -> io::Result<Vec<&str>> {
-    let mut layouts = Vec::new();
-    if value.is_empty() {
-        return Ok(layouts);
-    }
-    for code in value.split(',') {
-        if code.is_empty()
-            || !code
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Invalid keyboard layout",
-            ));
-        }
-        if !layouts.contains(&code) {
-            layouts.push(code);
-        }
-    }
-    Ok(layouts)
-}
-
 pub fn select_keyboard_layout(code: &str) -> io::Result<()> {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() || std::env::var_os("LABWC_PID").is_none() {
         return Err(io::Error::other(
@@ -952,14 +932,13 @@ pub fn select_keyboard_layout(code: &str) -> io::Result<()> {
     let ordered = std::iter::once(code)
         .chain(layouts.into_iter().filter(|layout| *layout != code))
         .collect::<Vec<_>>();
-    let order = ordered.join(",");
     let content = previous
         .lines()
-        .filter(|line| !line.starts_with("XKB_DEFAULT_LAYOUT="))
+        .filter(|line| !line.starts_with("XKB_DEFAULT_LAYOUT=") && !line.starts_with("XKB_DEFAULT_VARIANT="))
         .collect::<Vec<_>>()
         .join("\n");
-    let reconfigure = |order: &str| -> io::Result<()> {
-        write_managed(&path, &format!("{content}\nXKB_DEFAULT_LAYOUT={order}\n"))?;
+    let reconfigure = |order: &[&str]| -> io::Result<()> {
+        write_managed(&path, &format!("{content}\n{}", keyboard::write_order(order)))?;
         if !Command::new("labwc")
             .arg("--reconfigure")
             .status()?
@@ -972,19 +951,16 @@ pub fn select_keyboard_layout(code: &str) -> io::Result<()> {
         Ok(())
     };
     let apply_layout = (|| {
-        if ordered.len() > 1
-            && previous
-                .lines()
-                .any(|line| line.strip_prefix("XKB_DEFAULT_LAYOUT=") == Some(order.as_str()))
+        if ordered.len() > 1 && keyboard::read_order(&previous) == ordered
         {
             // Alt+Shift can leave a nonzero group even when the desired layout is first.
             // labwc keeps that group when a reload does not change the keymap.
             let mut alternate = ordered.clone();
             alternate.rotate_left(1);
-            reconfigure(&alternate.join(","))?;
+            reconfigure(&alternate)?;
             std::thread::sleep(std::time::Duration::from_millis(150));
         }
-        reconfigure(&order)
+        reconfigure(&ordered)
     })();
     if let Err(error) = apply_layout {
         write_managed(&path, &previous)?;
