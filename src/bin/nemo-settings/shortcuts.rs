@@ -1,5 +1,9 @@
 use gtk::{gdk, glib, prelude::*};
-use std::{cell::RefCell, rc::Rc};
+use nemo_de::keyboard::{layout_switch_preset, LAYOUT_SWITCH_ACTION, LAYOUT_SWITCH_DEFAULT};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 const MODIFIERS: [(gdk::ModifierType, &str); 6] = [
     (gdk::ModifierType::SUPER_MASK, "W"),
@@ -30,6 +34,9 @@ fn labwc_key(key: gdk::Key, state: gdk::ModifierType) -> Option<String> {
 }
 
 fn label(binding: &str) -> String {
+    if let Some((label, _)) = layout_switch_preset(binding) {
+        return label.into();
+    }
     if binding.is_empty() {
         return "Not assigned".into();
     }
@@ -405,6 +412,33 @@ fn choose_app(
     chooser.grab_focus();
 }
 
+fn modifier_switch(key: gdk::Key, mut state: gdk::ModifierType) -> Option<&'static str> {
+    state &= gdk::ModifierType::ALT_MASK
+        | gdk::ModifierType::CONTROL_MASK
+        | gdk::ModifierType::SHIFT_MASK
+        | gdk::ModifierType::SUPER_MASK
+        | gdk::ModifierType::HYPER_MASK
+        | gdk::ModifierType::META_MASK;
+    state |= match key {
+        gdk::Key::Shift_L | gdk::Key::Shift_R => gdk::ModifierType::SHIFT_MASK,
+        gdk::Key::Control_L | gdk::Key::Control_R => gdk::ModifierType::CONTROL_MASK,
+        gdk::Key::Alt_L | gdk::Key::Alt_R => gdk::ModifierType::ALT_MASK,
+        _ => return None,
+    };
+    match state {
+        flags if flags == (gdk::ModifierType::ALT_MASK | gdk::ModifierType::SHIFT_MASK) => {
+            Some(LAYOUT_SWITCH_DEFAULT)
+        }
+        flags if flags == (gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK) => {
+            Some("xkb-ctrl-shift")
+        }
+        flags if flags == (gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK) => {
+            Some("xkb-ctrl-alt")
+        }
+        _ => None,
+    }
+}
+
 fn connect_recorder(
     parent: &gtk::ApplicationWindow,
     button: &gtk::Button,
@@ -437,7 +471,12 @@ fn connect_recorder(
         body.set_margin_bottom(16);
         body.set_margin_start(16);
         body.set_margin_end(16);
-        let hint = super::settings_label("Press the new shortcut. Press Esc to cancel.");
+        let layout_switch = matches!(&*row.action.borrow(), Action::BuiltIn { id, .. } if *id == LAYOUT_SWITCH_ACTION);
+        let hint = super::settings_label(if layout_switch {
+            "Press a shortcut, or hold Alt+Shift, Ctrl+Shift or Ctrl+Alt and release. Esc cancels."
+        } else {
+            "Press the new shortcut. Press Esc to cancel."
+        });
         body.append(&super::settings_label(&format!(
             "Shortcut for {}",
             row.heading.text()
@@ -519,6 +558,20 @@ fn connect_recorder(
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak_dialog = dialog.downgrade();
+        let pending_modifier = Rc::new(Cell::new(None::<&str>));
+        if layout_switch {
+            let release_pending = pending_modifier.clone();
+            let release_conflict = conflict.clone();
+            let release_propose = propose.clone();
+            let weak_dialog = dialog.downgrade();
+            keys.connect_key_released(move |_, _, _, _| {
+                if let (Some(binding), Some(dialog)) = (release_pending.take(), weak_dialog.upgrade()) {
+                    if release_conflict.borrow().is_none() {
+                        release_propose(&dialog, binding.to_owned());
+                    }
+                }
+            });
+        }
         keys.connect_key_pressed(move |controller, key, keycode, state| {
             let Some(dialog) = weak_dialog.upgrade() else {
                 return glib::Propagation::Proceed;
@@ -540,8 +593,12 @@ fn connect_recorder(
                 .and_then(|event| event.downcast::<gdk::KeyEvent>().ok())
             {
                 if event.is_modifier() {
+                    if layout_switch {
+                        pending_modifier.set(modifier_switch(key, state));
+                    }
                     return glib::Propagation::Stop;
                 }
+                pending_modifier.set(None);
                 // Use the base symbol for Shift+digit, Shift+punctuation and letters.
                 let key = event
                     .display()

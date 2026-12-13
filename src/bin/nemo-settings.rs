@@ -225,7 +225,7 @@ fn settings(page: Option<&str>) {
         keyboard.append(&settings_label("When enabled, content follows your fingers."));
         keyboard.append(&settings_label("Keyboard layouts"));
         let layout_choices = layouts::add_controls(&keyboard, &config.keyboard_layout);
-        keyboard.append(&settings_label("Select up to four layouts. Alt+Shift switches layouts. No selection uses the system default."));
+        keyboard.append(&settings_label("Select up to four layouts. Change the switching key under Desktop shortcuts. No selection uses the system default."));
         let shortcut_values = shortcuts::add_rows(&window, &keyboard, &config);
         let keyboard_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)

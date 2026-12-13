@@ -1,6 +1,18 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub const LAYOUT_SWITCH_ACTION: &str = "layout-switch";
+pub const LAYOUT_SWITCH_DEFAULT: &str = "xkb-alt-shift";
+
+pub fn layout_switch_preset(binding: &str) -> Option<(&'static str, &'static str)> {
+    match binding {
+        LAYOUT_SWITCH_DEFAULT => Some(("Alt+Shift", "grp:alt_shift_toggle")),
+        "xkb-ctrl-shift" => Some(("Ctrl+Shift", "grp:ctrl_shift_toggle")),
+        "xkb-ctrl-alt" => Some(("Ctrl+Alt", "grp:ctrl_alt_toggle")),
+        _ => None,
+    }
+}
+
 pub struct Layout {
     pub code: String,
     pub title: String,

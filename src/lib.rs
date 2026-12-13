@@ -236,6 +236,8 @@ fn write_managed(path: &Path, contents: &str) -> io::Result<()> {
 }
 
 pub const SHORTCUTS: &[(&str, &str, &str, &str)] = &[
+    (keyboard::LAYOUT_SWITCH_ACTION, "Switch keyboard layout", keyboard::LAYOUT_SWITCH_DEFAULT,
+     r#"<action name="Execute" command="nemo-de cycle-keyboard-layout" />"#),
     ("launcher", "Applications", "W-space", r#"<action name="Execute" command="nemo-de launcher" />"#),
     ("settings", "Settings", "W-s", r#"<action name="Execute" command="nemo-de settings" />"#),
     ("files", "File manager", "W-e", r#"<action name="Execute" command="nemo-de files" />"#),
@@ -265,6 +267,14 @@ fn shortcut_xml(config: &Config) -> String {
     let mut xml = String::new();
     for &(action, _, default, command) in SHORTCUTS {
         let key = shortcut_binding(config, action, default);
+        if action == keyboard::LAYOUT_SWITCH_ACTION {
+            if !key.is_empty() && keyboard::layout_switch_preset(key).is_none()
+                && configured_layouts(&config.keyboard_layout).is_ok_and(|layouts| layouts.len() > 1)
+            {
+                xml.push_str(&format!("    <keybind key=\"{key}\" onRelease=\"yes\">{command}</keybind>\n"));
+            }
+            continue;
+        }
         if !key.is_empty() {
             xml.push_str(&format!("    <keybind key=\"{key}\">{command}</keybind>\n"));
         }
@@ -643,9 +653,10 @@ fi
             layouts.clone()
         };
         labwc_environment.push_str(&keyboard::write_order(&order));
-        if order.len() > 1 {
-            labwc_environment.push_str("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n");
-        }
+        let binding = shortcut_binding(config, keyboard::LAYOUT_SWITCH_ACTION, keyboard::LAYOUT_SWITCH_DEFAULT);
+        let option = keyboard::layout_switch_preset(binding)
+            .filter(|_| order.len() > 1).map_or("", |(_, option)| option);
+        labwc_environment.push_str(&format!("XKB_DEFAULT_OPTIONS={option}\n"));
     }
     let logo = logo_path()
         .display()
@@ -911,6 +922,22 @@ pub fn reload_appearance() -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+pub fn cycle_keyboard_layout() -> io::Result<()> {
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() || std::env::var_os("LABWC_PID").is_none() {
+        return Err(io::Error::other("Switch layouts from a NemoDE Wayland session"));
+    }
+    let config = load_config()?;
+    let layouts = configured_layouts(&config.keyboard_layout)?;
+    if layouts.len() < 2 {
+        return Ok(());
+    }
+    let previous = fs::read_to_string(config_dir("labwc").join("environment"))?;
+    let order = keyboard::read_order(&previous);
+    let next = order.first().and_then(|current| layouts.iter().position(|layout| *layout == current))
+        .map_or(0, |index| (index + 1) % layouts.len());
+    select_keyboard_layout(layouts[next])
 }
 
 pub fn select_keyboard_layout(code: &str) -> io::Result<()> {

@@ -32,6 +32,7 @@ fn main() {
             .filter(|command| nemo_de::valid_shortcut_command(command))
             .ok_or_else(|| std::io::Error::other("Invalid shortcut command"))
             .and_then(|command| Err(Command::new("sh").args(["-c", &command]).exec())),
+        "cycle-keyboard-layout" => nemo_de::cycle_keyboard_layout(),
         "keyboard-layout" => std::env::args()
             .nth(2)
             .ok_or_else(|| std::io::Error::other("Missing keyboard layout"))

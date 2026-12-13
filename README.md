@@ -95,7 +95,7 @@ installed application and record a shortcut that launches it. Use
 **Add Command Shortcut** to enter a shell command and bind it the same way. Use **Edit** on a custom
 shortcut to change its application or command while keeping the same keys.
 Keyboard layouts and variants come from the system XKB catalog and can be
-searched by name or code. If you prefer editing a file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
+searched by name or code. Change **Switch keyboard layout** under **Keyboard & Input** to use a different shortcut. If you prefer editing a file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
 session. Wallpaper changes take effect at the next sign-in. Theme keys are also
 written to your user GTK settings, so GTK apps in other sessions can pick them up.
 
