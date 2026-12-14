@@ -49,7 +49,7 @@ Build and install from the repository on Arch Linux. No AUR package is needed.
 ```sh
 sudo pacman -Syu --needed base-devel git
 git clone https://github.com/goldchell-bra7/nemo-de.git
-cd nemo-de/arch
+cd nemo-de/packaging/arch
 makepkg -si
 ```
 
@@ -60,6 +60,12 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
 <details>
 <summary>Audio, layout indicator, updates and removal</summary>
 
+- Click the network icon for a quick panel with interface status and visible
+  Wi-Fi networks through NetworkManager. The same controls are in **Settings → Network**. With dhcpcd or static networking, the window
+  shows interfaces and their addresses. **Network tools** opens the system
+  manager's client when available. Click the Bluetooth icon to toggle adapters
+  or reconnect paired devices. **Settings → Bluetooth** also supports discovery,
+  pairing and forgetting devices through BlueZ.
 - Volume controls work with PulseAudio or PipeWire's PulseAudio server. On a
   system with no audio setup, install `pipewire-audio pipewire-pulse wireplumber`
   and sign in again.
@@ -67,7 +73,7 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
   the active layout code in the panel. Building it creates a binary that you
   can install in `/usr/local/bin` or `~/.local/bin`. The layout menu shows
   `KB` until the panel finds the executable.
-- To update, run `git pull --ff-only` and `makepkg -Cfsi` in `nemo-de/arch`.
+- To update, run `git pull --ff-only` and `makepkg -Cfsi` in `nemo-de/packaging/arch`.
   To uninstall, run `sudo pacman -R nemo-de`. Your user settings stay in place.
 
 </details>
@@ -99,17 +105,107 @@ Choose **NemoDE** in a Wayland-capable display manager, or use
 adapter, install `mesa-dri`. For panel audio with no existing sound server,
 install `pulseaudio`. To remove NemoDE, run `sudo xbps-remove nemo-de`.
 
+With Void's default dhcpcd setup, Network settings show interface addresses.
+Wi-Fi controls require a running NetworkManager with `nmcli`. Avoid running
+multiple network managers on the same interface. For Bluetooth, install
+`bluez` and enable the `bluetoothd` runit service.
+
+To build without downloading crates, unpack the full release archive and run
+`CARGO_NET_OFFLINE=true sh void/build-package.sh` from its root. Install the
+native build dependencies first.
+
+## Displays
+
+Open **Settings → Display** to choose a connected display and change its
+resolution, refresh rate, or scale. Select **Keep Changes** within 15 seconds
+to save the new mode for future NemoDE sessions. The previous mode is restored
+if you cancel or the confirmation expires.
+
+## System monitor
+
+Open **NemoDE System Monitor** from the application menu or run `nemo-de monitor`.
+It shows CPU and memory history, swap, combined network traffic (excluding loopback),
+and processes with search and sorting by CPU, memory, name or PID. CPU percentages
+use total machine capacity. History covers two minutes at a two-second interval.
+**End Process** asks for confirmation and sends SIGTERM with your current permissions.
+
+## Screenshots
+
+By default, press `Print` to capture the entire screen or `Shift+Print` to select an area.
+NemoDE saves a PNG in the `Screenshots` folder under your Pictures directory,
+copies it to the clipboard, and shows a notification with the saved path.
+Press `Esc` to cancel area selection.
+
 ## Make it yours
 
 Open the menu with `Super+Space` or Settings with `Super+S`. Set your theme,
-wallpaper, default apps and keyboard shortcuts there. If you prefer editing a
-file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
-session. Wallpaper changes take effect at the next sign-in. Theme keys are also
+wallpaper, default apps and keyboard shortcuts there. To change a shortcut,
+select it under **Keyboard & Input**, press the new combination, then save.
+If the shortcut is in use, Settings names its current action and lets you
+reassign it or cancel. Use **Clear** to remove a shortcut or **Restore Default**
+to restore it for that action. Use **Add Application Shortcut** to choose an
+installed application and record a shortcut that launches it. Use
+**Add Command Shortcut** to enter a shell command and bind it the same way. Use **Edit** on a custom
+shortcut to change its application or command while keeping the same keys.
+Keyboard layouts and variants come from the system XKB catalog and can be
+searched by name or code. Change **Switch keyboard layout** under **Keyboard & Input** to use a different shortcut. If you prefer editing a file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
+session. If two active shortcuts use the same keys, `apply` reports the
+conflict and leaves the generated files unchanged. Changing the order in
+`keyboard_layout` selects the first layout. Applying unrelated changes keeps
+the layout selected in the panel. The first time you apply settings after
+upgrading from a version that did not track the configured order, NemoDE
+starts with the first configured layout.
+
+Wallpaper changes take effect at the next sign-in. Theme keys are also
 written to your user GTK settings, so GTK apps in other sessions can pick them up.
 
 Found a bug? [Open an issue](https://github.com/goldchell-bra7/nemo-de/issues)
 with the steps to reproduce it and whether you signed in through a display
-manager or a TTY. Relevant lines from `journalctl --user -b` help with startup
-issues.
+manager or a TTY. On Arch, include relevant lines from `journalctl --user -b`.
+On Void, start the session from a TTY with
+`nemo-de session >"$HOME/nemo-session.log" 2>&1` and check the log after logout.
 
 [GPL-3.0-or-later](LICENSE)
+
+## Offline builds and release packaging
+
+Install the native dependencies in [the Arch recipe](packaging/arch/PKGBUILD)
+and the build tools first. The archives include Rust crates only. Use GNU
+make, GNU tar, xz, Bash, Rust and Cargo. From the project root run:
+
+```sh
+make dist
+make check-offline
+```
+
+The first command uses the network or a populated Cargo cache. It writes
+three archives to `dist/` along with SHA256SUMS and a standalone PKGBUILD.
+Publish the source and vendor archives unchanged as release assets under
+the GitHub tag matching the version (for example `v0.1.0`). The generated
+recipe downloads both and verifies their hashes. For local packaging,
+place both archives beside the generated PKGBUILD and run `makepkg`.
+The recipe in `packaging/arch/` instead uses the checkout and fetches
+locked dependencies during preparation.
+
+The second command tests the generated recipe on Arch Linux. It needs
+makepkg, util-linux and permission to create user and network namespaces.
+It uses a temporary home, empty Cargo cache, fresh build directory and
+no external network interface. It builds, tests and packages without
+installing anything. The resulting Arch package is copied to `dist/`.
+Set TMPDIR to a disk-backed directory with several
+GiB free if needed.
+
+For a standalone build on another distribution, unpack the full archive
+on a machine with the required native libraries, headers and pkg-config.
+Adjust the version to match the release:
+
+```sh
+tar -xf nemo-de-0.1.0-full.tar.xz
+cd nemo-de
+make build-offline
+make test-offline
+```
+
+All archives extract under `nemo-de/`. Use a fresh directory for each
+release. The source and vendor archives together provide the same files
+as the full archive.

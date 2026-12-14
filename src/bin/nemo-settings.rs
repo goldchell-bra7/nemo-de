@@ -1,3 +1,15 @@
+#[path = "nemo-settings/bluetooth.rs"]
+mod bluetooth;
+#[path = "nemo-settings/display.rs"]
+mod display;
+#[path = "nemo-settings/layouts.rs"]
+mod layouts;
+#[path = "nemo-settings/network.rs"]
+mod network;
+#[path = "nemo-settings/panel_popup.rs"]
+mod panel_popup;
+#[path = "nemo-settings/shortcuts.rs"]
+mod shortcuts;
 use gtk::prelude::*;
 use nemo_de::{apply_settings, load_config, reload_appearance, validate_config, Config};
 
@@ -59,14 +71,95 @@ fn theme_selector(names: &[String], current: &str) -> gtk::DropDown {
     selector
 }
 
-fn settings() {
+fn settings_sidebar(stack: &gtk::Stack) -> gtk::ListBox {
+    let sidebar = gtk::ListBox::new();
+    sidebar.add_css_class("navigation-sidebar");
+    sidebar.set_selection_mode(gtk::SelectionMode::Browse);
+    sidebar.set_width_request(185);
+    sidebar.update_property(&[gtk::accessible::Property::Label("Settings sections")]);
+    let pages = stack.pages();
+    for index in 0..pages.n_items() {
+        let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else {
+            continue;
+        };
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        row.set_margin_top(9);
+        row.set_margin_bottom(9);
+        row.set_margin_start(12);
+        row.set_margin_end(12);
+        if let Some(name) = page.icon_name() {
+            let icon = gtk::Image::from_icon_name(&name);
+            icon.set_pixel_size(16);
+            row.append(&icon);
+        }
+        let label = gtk::Label::new(page.title().as_deref());
+        label.set_xalign(0.0);
+        row.append(&label);
+        sidebar.append(&row);
+    }
+    let initial = sidebar.row_at_index(0);
+    sidebar.select_row(initial.as_ref());
+
+    let weak_stack = stack.downgrade();
+    sidebar.connect_row_selected(move |_, row| {
+        let (Some(stack), Some(row)) = (weak_stack.upgrade(), row) else {
+            return;
+        };
+        if let Some(page) = stack
+            .pages()
+            .item(row.index() as u32)
+            .and_downcast::<gtk::StackPage>()
+        {
+            let child = page.child();
+            if stack.visible_child().as_ref() != Some(&child) {
+                stack.set_visible_child(&child);
+            }
+        }
+    });
+    let weak_sidebar = sidebar.downgrade();
+    stack.connect_visible_child_notify(move |stack| {
+        let (Some(sidebar), Some(child)) = (weak_sidebar.upgrade(), stack.visible_child()) else {
+            return;
+        };
+        let pages = stack.pages();
+        for index in 0..pages.n_items() {
+            let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else {
+                continue;
+            };
+            if page.child() == child {
+                sidebar.select_row(sidebar.row_at_index(index as i32).as_ref());
+                break;
+            }
+        }
+    });
+    sidebar
+}
+
+fn settings(page: Option<&str>) {
     if std::env::var_os("GSK_RENDERER").is_none() {
         std::env::set_var("GSK_RENDERER", "cairo");
     }
     let app = gtk::Application::builder()
         .application_id("org.nemode.Settings")
+        .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
+    app.connect_command_line(|app, command| {
+        app.activate();
+        if let Some(page) = command
+            .arguments()
+            .get(1)
+            .and_then(|arg| arg.to_str())
+            .filter(|page| matches!(*page, "network" | "bluetooth"))
+        {
+            app.activate_action(&format!("show-{page}"), None);
+        }
+        0
+    });
     app.connect_activate(|app| {
+        if let Some(window) = app.active_window() {
+            window.present();
+            return;
+        }
         let config = match load_config() {
             Ok(config) => config,
             Err(error) => {
@@ -142,7 +235,8 @@ fn settings() {
         let pages = gtk::Stack::new();
         pages.set_hexpand(true);
         pages.set_vexpand(true);
-        pages.add_titled(&box_, Some("appearance"), "Appearance");
+        pages.add_titled(&box_, Some("appearance"), "Appearance")
+            .set_icon_name("preferences-desktop-appearance-symbolic");
 
         let keyboard = settings_page("Keyboard & Input");
         let natural_scroll = gtk::CheckButton::with_label("Natural scrolling on the touchpad");
@@ -150,55 +244,15 @@ fn settings() {
         keyboard.append(&natural_scroll);
         keyboard.append(&settings_label("When enabled, content follows your fingers."));
         keyboard.append(&settings_label("Keyboard layouts"));
-        let layout_list = gtk::Box::new(gtk::Orientation::Vertical, 3);
-        let mut layout_choices = Vec::new();
-        let available = [
-            ("us", "English (US)"), ("gb", "English (UK)"),
-            ("ru", "Russian"), ("ua", "Ukrainian"), ("de", "German"),
-            ("fr", "French"), ("es", "Spanish"), ("pl", "Polish"),
-            ("it", "Italian"), ("pt", "Portuguese"), ("cz", "Czech"),
-            ("tr", "Turkish"), ("jp", "Japanese"),
-        ];
-        let mut layouts: Vec<(String, String)> = available.iter()
-            .map(|(code, name)| (code.to_string(), name.to_string())).collect();
-        for code in config.keyboard_layout.split(',').filter(|code| !code.is_empty()) {
-            if !layouts.iter().any(|(known, _)| known == code) {
-                layouts.push((code.to_string(), code.to_string()));
-            }
-        }
-        for (code, title) in layouts {
-            let toggle = gtk::CheckButton::with_label(&title);
-            toggle.set_active(config.keyboard_layout.split(',').any(|saved| saved == code));
-            layout_list.append(&toggle);
-            layout_choices.push((code, toggle));
-        }
-        let layout_scroll = gtk::ScrolledWindow::builder().child(&layout_list)
-            .min_content_height(130).max_content_height(130)
-            .hscrollbar_policy(gtk::PolicyType::Never).build();
-        keyboard.append(&layout_scroll);
-        keyboard.append(&settings_label("Select up to four layouts. Alt+Shift switches layouts. No selection uses the system default."));
-        keyboard.append(&settings_label("Shortcuts — W: Super, A: Alt, C: Ctrl, S: Shift"));
-        let mut shortcut_entries = Vec::new();
-        for (action, title, default) in [
-            ("launcher", "Applications", "W-space"),
-            ("settings", "Settings", "W-s"),
-            ("files", "File manager", "W-e"),
-            ("close", "Close window", "A-F4"),
-            ("terminal", "Terminal", "W-Return"),
-            ("workspace-left", "Previous workspace", "W-C-Left"),
-            ("workspace-right", "Next workspace", "W-C-Right"),
-        ] {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            let label = settings_label(title);
-            label.set_hexpand(true);
-            let entry = gtk::Entry::new();
-            entry.set_text(config.shortcuts.get(action).map(String::as_str).unwrap_or(default));
-            row.append(&label);
-            row.append(&entry);
-            keyboard.append(&row);
-            shortcut_entries.push((action, entry));
-        }
-        pages.add_titled(&keyboard, Some("input"), "Keyboard & Input");
+        let layout_choices = layouts::add_controls(&keyboard, &config.keyboard_layout);
+        keyboard.append(&settings_label("Select up to four layouts. Change the switching key under Desktop shortcuts. No selection uses the system default."));
+        let shortcut_values = shortcuts::add_rows(&window, &keyboard, &config);
+        let keyboard_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&keyboard)
+            .build();
+        pages.add_titled(&keyboard_scroll, Some("input"), "Keyboard & Input")
+            .set_icon_name("input-keyboard-symbolic");
 
         let programs = settings_page("Applications");
         programs.append(&settings_label("Choose the applications used to open links and files."));
@@ -252,7 +306,26 @@ fn settings() {
             }
             choices.push((types, apps, selector));
         }
-        pages.add_titled(&programs, Some("programs"), "Applications");
+        pages.add_titled(&programs, Some("programs"), "Applications")
+            .set_icon_name("view-app-grid-symbolic");
+
+        pages.add_titled(&network::settings_page(), Some("network"), "Network")
+            .set_icon_name("network-wireless-symbolic");
+        pages.add_titled(&bluetooth::settings_page(), Some("bluetooth"), "Bluetooth")
+            .set_icon_name("bluetooth-symbolic");
+        for page in ["network", "bluetooth"] {
+            let action = gtk::gio::SimpleAction::new(&format!("show-{page}"), None);
+            let weak_pages = pages.downgrade();
+            action.connect_activate(move |_, _| {
+                if let Some(pages) = weak_pages.upgrade() {
+                    pages.set_visible_child_name(page);
+                }
+            });
+            app.add_action(&action);
+        }
+
+        pages.add_titled(&display::settings_page(&window), Some("display"), "Display")
+            .set_icon_name("video-display-symbolic");
 
         let about = settings_page("About");
         about.append(&settings_label(concat!("NemoDE ", env!("CARGO_PKG_VERSION"))));
@@ -260,11 +333,10 @@ fn settings() {
             .map(|name| name.to_string()).unwrap_or_else(|| "Linux".into())));
         about.append(&settings_label(&format!("Architecture: {}", std::env::consts::ARCH)));
         about.append(&settings_label("Desktop session: Wayland · labwc"));
-        pages.add_titled(&about, Some("about"), "About");
+        pages.add_titled(&about, Some("about"), "About")
+            .set_icon_name("dialog-information-symbolic");
 
-        let sidebar = gtk::StackSidebar::new();
-        sidebar.set_stack(&pages);
-        sidebar.set_width_request(185);
+        let sidebar = settings_sidebar(&pages);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.append(&sidebar);
         body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
@@ -298,16 +370,6 @@ fn settings() {
                     return;
                 }
             };
-            let selected_layouts: Vec<String> = layout_choices.iter()
-                .filter(|(_, toggle)| toggle.is_active()).map(|(code, _)| code.clone()).collect();
-            if selected_layouts.len() > 4 {
-                status_for_save.set_text("Select no more than four keyboard layouts.");
-                return;
-            }
-            if selected_layouts == ["ru"] {
-                status_for_save.set_text("Russian is the only layout selected. Add English to type commands and passwords using Latin characters.");
-                return;
-            }
             let mut next = Config {
                 theme: if theme_for_save.selected() == 1 {
                     "dark"
@@ -319,11 +381,11 @@ fn settings() {
                 gtk_theme: gtk_names[gtk_for_save.selected() as usize].clone(),
                 icon_theme: icon_names[icon_for_save.selected() as usize].clone(),
                 cursor_theme: cursor_names[cursor_for_save.selected() as usize].clone(),
-                keyboard_layout: selected_layouts.join(","),
+                keyboard_layout: layout_choices.borrow().join(","),
                 touchpad_natural_scroll: natural_scroll.is_active(),
-                shortcuts: shortcut_entries.iter().map(|(name, entry)| (name.to_string(), entry.text().to_string())).collect(),
                 ..current
             };
+            shortcut_values.save_into(&mut next);
             if let Err(error) = validate_config(&next) {
                 status_for_save.set_text(&error.to_string());
                 return;
@@ -380,9 +442,19 @@ fn settings() {
         window.set_child(Some(&root));
         window.present();
     });
-    app.run_with_args(&[] as &[&str]);
+    if let Some(page) = page {
+        app.run_with_args(&["nemo-settings", page]);
+    } else {
+        app.run_with_args(&["nemo-settings"]);
+    }
 }
 
 fn main() {
-    settings();
+    match std::env::args().nth(1).as_deref() {
+        Some("--network") => network::run_popup(),
+        Some("--network-page") => settings(Some("network")),
+        Some("--bluetooth") => bluetooth::run_popup(),
+        Some("--bluetooth-page") => settings(Some("bluetooth")),
+        _ => settings(None),
+    }
 }

@@ -6,12 +6,13 @@
 !/Cargo.lock
 !/LICENSE
 !/Makefile
-!/arch/
-/arch/*
-!/arch/PKGBUILD
 !/void/
 /void/*
 !/void/build-package.sh
+!/packaging/
+/packaging/arch/*
+!/packaging/arch/PKGBUILD
+!/scripts/
 !/README.md
 !/assets/
 /assets/*
@@ -21,5 +22,6 @@
 !/assets/nemode-desktop-whitesur.png
 !/assets/nemode-lock.svg
 !/assets/nemode-lock.png
+!/assets/org.nemode.Monitor.desktop
 !/nemo-de.desktop
 !/src/
