@@ -84,7 +84,7 @@ Build an XBPS package as a regular user on an up-to-date Void installation:
 
 ```sh
 sudo xbps-install -Su
-sudo xbps-install -S git gcc make rust cargo pkg-config gtk4-devel gtk4-layer-shell-devel
+sudo xbps-install -S git gcc make rust cargo pkg-config xz gtk4-devel gtk4-layer-shell-devel
 sh void/build-package.sh
 sudo xbps-install --repository="$PWD/void/packages" nemo-de
 ```
@@ -112,7 +112,23 @@ multiple network managers on the same interface. For Bluetooth, install
 
 To build without downloading crates, unpack the full release archive and run
 `CARGO_NET_OFFLINE=true sh void/build-package.sh` from its root. Install the
-native build dependencies first.
+native build dependencies first. A disconnected installation also needs
+the runtime dependencies installed or available in a local XBPS repository.
+
+To verify a release from a Void checkout, run `make dist` on a connected
+machine first, or copy the full archive and `SHA256SUMS` into `dist/`.
+Then run as a regular user on Void with util-linux and user namespaces enabled:
+
+```sh
+sh void/check-offline.sh
+```
+
+The check verifies the archive checksum, extracts into a fresh directory,
+and builds and tests with an empty Cargo cache and an isolated network.
+It writes the package and XBPS index to `dist/void/`. With runtime
+dependencies already installed, use
+`sudo xbps-install -i -R "$PWD/dist/void" nemo-de` to install from that
+repository alone. Add `-f` to reinstall the same revision.
 
 ## Displays
 

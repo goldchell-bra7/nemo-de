@@ -9,6 +9,7 @@
 !/void/
 /void/*
 !/void/build-package.sh
+!/void/check-offline.sh
 !/packaging/
 /packaging/arch/*
 !/packaging/arch/PKGBUILD
