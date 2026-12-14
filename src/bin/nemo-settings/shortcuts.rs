@@ -1,5 +1,6 @@
 use gtk::{gdk, glib, prelude::*};
 use nemo_de::keyboard::{layout_switch_preset, LAYOUT_SWITCH_ACTION, LAYOUT_SWITCH_DEFAULT};
+use nemo_de::normalized_shortcut as normalized;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -180,23 +181,6 @@ impl ShortcutRow {
         }
         *self.value.borrow_mut() = binding;
     }
-}
-
-fn normalized(binding: &str) -> (Vec<String>, String) {
-    let mut parts = binding.split('-');
-    let key = parts.next_back().unwrap_or_default().to_ascii_lowercase();
-    let mut modifiers: Vec<_> = parts
-        .map(|part| match part.to_ascii_uppercase().as_str() {
-            "MOD1" => "A".to_owned(),
-            "MOD3" => "H".to_owned(),
-            "MOD4" => "W".to_owned(),
-            "MOD5" => "M".to_owned(),
-            other => other.to_owned(),
-        })
-        .collect();
-    modifiers.sort_unstable();
-    modifiers.dedup();
-    (modifiers, key)
 }
 
 pub fn add_rows(

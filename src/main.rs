@@ -6,6 +6,7 @@ fn main() {
     let command = std::env::args().nth(1).unwrap_or_else(|| "session".into());
     let result = match command.as_str() {
         "session" => session(),
+        "monitor" => Err(Command::new("nemo-monitor").exec()),
         "settings" => Err(Command::new("nemo-settings").exec()),
         "screenshot" => screenshot(false),
         "screenshot-region" => screenshot(true),
@@ -15,7 +16,8 @@ fn main() {
         #[cfg(not(feature = "settings"))]
         "network" => nemo_de::network_tools(),
         "restore-displays" => nemo_de::display::restore(),
-        "display-preview" => std::env::args().nth(2)
+        "display-preview" => std::env::args()
+            .nth(2)
             .ok_or_else(|| std::io::Error::other("Missing display settings"))
             .and_then(|settings| nemo_de::display::preview(&settings)),
         "network-tools" => nemo_de::network_tools(),
@@ -44,7 +46,7 @@ fn main() {
             .and_then(|config| generate(&config))
             .and_then(|_| reload_appearance()),
         _ => {
-            eprintln!("Usage: nemo-de [session|settings|files|network|bluetooth|launcher|calendar|lock|suspend|screenshot|screenshot-region|apply]");
+            eprintln!("Usage: nemo-de [session|settings|monitor|files|network|bluetooth|launcher|calendar|lock|suspend|screenshot|screenshot-region|apply]");
             std::process::exit(2);
         }
     };

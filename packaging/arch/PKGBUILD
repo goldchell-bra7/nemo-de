@@ -1,7 +1,7 @@
 # Build from this directory with makepkg -si.
 pkgname=nemo-de
-pkgver=0.1.0
-pkgrel=20
+pkgver=0.2.0
+pkgrel=1
 pkgdesc='Lightweight Wayland desktop environment based on labwc'
 arch=('x86_64')
 url='https://github.com/goldchell-bra7/nemo-de'
@@ -14,7 +14,7 @@ depends=(
   'grim' 'slurp' 'wlr-randr' 'wl-clipboard' 'gtklock' 'polkit-gnome'
   'otf-font-awesome' 'papirus-icon-theme' 'adwaita-cursors' 'libpulse'
 )
-makedepends=('rust>=1.89')
+makedepends=('rust>=1.89' 'cargo')
 optdepends=(
   'pipewire-pulse: sound and panel volume control with PipeWire'
   'pulseaudio: sound and panel volume control with PulseAudio'
@@ -23,19 +23,25 @@ optdepends=(
   'xorg-xwayland: run X11 applications'
 )
 
+# BEGIN local checkout
 prepare() {
   mkdir -p "$srcdir/nemo-de"
-  cp -r "$startdir/.."/{Cargo.toml,Cargo.lock,Makefile,nemo-de.desktop,assets,src} "$srcdir/nemo-de/"
+  cp -r "$startdir/../.."/{Cargo.toml,Cargo.lock,Makefile,nemo-de.desktop,assets,src} "$srcdir/nemo-de/"
+  cd "$srcdir/nemo-de"
+  cargo fetch --locked
 }
+# END local checkout
 
 build() {
   cd "$srcdir/nemo-de"
-  make build
+  local -x RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/debug/$pkgname"
+  make build-offline
 }
 
 check() {
   cd "$srcdir/nemo-de"
-  cargo test --locked --release --all-features
+  local -x RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/usr/src/debug/$pkgname"
+  make test-offline
 }
 
 package() {

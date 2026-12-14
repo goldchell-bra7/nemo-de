@@ -1,6 +1,6 @@
 [package]
 name = "nemo-de"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
 license = "GPL-3.0-or-later"
@@ -18,6 +18,11 @@ required-features = ["settings"]
 [[bin]]
 name = "nemo-launcher"
 path = "src/bin/nemo-launcher.rs"
+required-features = ["settings"]
+
+[[bin]]
+name = "nemo-monitor"
+path = "src/bin/nemo-monitor.rs"
 required-features = ["settings"]
 
 [features]

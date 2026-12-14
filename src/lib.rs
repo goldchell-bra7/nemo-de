@@ -236,28 +236,144 @@ fn write_managed(path: &Path, contents: &str) -> io::Result<()> {
 }
 
 pub const SHORTCUTS: &[(&str, &str, &str, &str)] = &[
-    (keyboard::LAYOUT_SWITCH_ACTION, "Switch keyboard layout", keyboard::LAYOUT_SWITCH_DEFAULT,
-     r#"<action name="Execute" command="nemo-de cycle-keyboard-layout" />"#),
-    ("launcher", "Applications", "W-space", r#"<action name="Execute" command="nemo-de launcher" />"#),
-    ("settings", "Settings", "W-s", r#"<action name="Execute" command="nemo-de settings" />"#),
-    ("files", "File manager", "W-e", r#"<action name="Execute" command="nemo-de files" />"#),
-    ("close", "Close window", "A-F4", r#"<action name="Close" />"#),
-    ("terminal", "Terminal", "W-Return", r#"<action name="Execute" command="nemo-de terminal" />"#),
-    ("workspace-left", "Previous workspace", "W-C-Left", r#"<action name="GoToDesktop" to="left" wrap="yes" />"#),
-    ("workspace-right", "Next workspace", "W-C-Right", r#"<action name="GoToDesktop" to="right" wrap="yes" />"#),
-    ("workspace-1", "Workspace 1", "W-1", r#"<action name="GoToDesktop" to="1" />"#),
-    ("workspace-2", "Workspace 2", "W-2", r#"<action name="GoToDesktop" to="2" />"#),
-    ("workspace-3", "Workspace 3", "W-3", r#"<action name="GoToDesktop" to="3" />"#),
-    ("workspace-4", "Workspace 4", "W-4", r#"<action name="GoToDesktop" to="4" />"#),
-    ("screenshot", "Screenshot", "Print", r#"<action name="Execute" command="nemo-de screenshot" />"#),
-    ("screenshot-region", "Screenshot of an area", "S-Print", r#"<action name="Execute" command="nemo-de screenshot-region" />"#),
-    ("next-window", "Next window", "A-Tab", r#"<action name="NextWindow" />"#),
-    ("previous-window", "Previous window", "A-S-Tab", r#"<action name="PreviousWindow" />"#),
-    ("show-desktop", "Show desktop", "W-d", r#"<action name="ToggleShowDesktop" />"#),
-    ("lock", "Lock screen", "W-l", r#"<action name="Execute" command="nemo-de lock" />"#),
-    ("maximize", "Maximize window", "W-Up", r#"<action name="Maximize" />"#),
-    ("minimize", "Minimize window", "W-Down", r#"<action name="Iconify" />"#),
+    (
+        keyboard::LAYOUT_SWITCH_ACTION,
+        "Switch keyboard layout",
+        keyboard::LAYOUT_SWITCH_DEFAULT,
+        r#"<action name="Execute" command="nemo-de cycle-keyboard-layout" />"#,
+    ),
+    (
+        "launcher",
+        "Applications",
+        "W-space",
+        r#"<action name="Execute" command="nemo-de launcher" />"#,
+    ),
+    (
+        "settings",
+        "Settings",
+        "W-s",
+        r#"<action name="Execute" command="nemo-de settings" />"#,
+    ),
+    (
+        "files",
+        "File manager",
+        "W-e",
+        r#"<action name="Execute" command="nemo-de files" />"#,
+    ),
+    (
+        "close",
+        "Close window",
+        "A-F4",
+        r#"<action name="Close" />"#,
+    ),
+    (
+        "terminal",
+        "Terminal",
+        "W-Return",
+        r#"<action name="Execute" command="nemo-de terminal" />"#,
+    ),
+    (
+        "workspace-left",
+        "Previous workspace",
+        "W-C-Left",
+        r#"<action name="GoToDesktop" to="left" wrap="yes" />"#,
+    ),
+    (
+        "workspace-right",
+        "Next workspace",
+        "W-C-Right",
+        r#"<action name="GoToDesktop" to="right" wrap="yes" />"#,
+    ),
+    (
+        "workspace-1",
+        "Workspace 1",
+        "W-1",
+        r#"<action name="GoToDesktop" to="1" />"#,
+    ),
+    (
+        "workspace-2",
+        "Workspace 2",
+        "W-2",
+        r#"<action name="GoToDesktop" to="2" />"#,
+    ),
+    (
+        "workspace-3",
+        "Workspace 3",
+        "W-3",
+        r#"<action name="GoToDesktop" to="3" />"#,
+    ),
+    (
+        "workspace-4",
+        "Workspace 4",
+        "W-4",
+        r#"<action name="GoToDesktop" to="4" />"#,
+    ),
+    (
+        "screenshot",
+        "Screenshot",
+        "Print",
+        r#"<action name="Execute" command="nemo-de screenshot" />"#,
+    ),
+    (
+        "screenshot-region",
+        "Screenshot of an area",
+        "S-Print",
+        r#"<action name="Execute" command="nemo-de screenshot-region" />"#,
+    ),
+    (
+        "next-window",
+        "Next window",
+        "A-Tab",
+        r#"<action name="NextWindow" />"#,
+    ),
+    (
+        "previous-window",
+        "Previous window",
+        "A-S-Tab",
+        r#"<action name="PreviousWindow" />"#,
+    ),
+    (
+        "show-desktop",
+        "Show desktop",
+        "W-d",
+        r#"<action name="ToggleShowDesktop" />"#,
+    ),
+    (
+        "lock",
+        "Lock screen",
+        "W-l",
+        r#"<action name="Execute" command="nemo-de lock" />"#,
+    ),
+    (
+        "maximize",
+        "Maximize window",
+        "W-Up",
+        r#"<action name="Maximize" />"#,
+    ),
+    (
+        "minimize",
+        "Minimize window",
+        "W-Down",
+        r#"<action name="Iconify" />"#,
+    ),
 ];
+
+pub fn normalized_shortcut(binding: &str) -> (Vec<String>, String) {
+    let mut parts = binding.split('-');
+    let key = parts.next_back().unwrap_or_default().to_ascii_lowercase();
+    let mut modifiers: Vec<_> = parts
+        .map(|part| match part.to_ascii_uppercase().as_str() {
+            "MOD1" => "A".to_owned(),
+            "MOD3" => "H".to_owned(),
+            "MOD4" => "W".to_owned(),
+            "MOD5" => "M".to_owned(),
+            other => other.to_owned(),
+        })
+        .collect();
+    modifiers.sort_unstable();
+    modifiers.dedup();
+    (modifiers, key)
+}
 
 fn shortcut_binding<'a>(config: &'a Config, action: &str, default: &'a str) -> &'a str {
     config.shortcuts.get(action).map_or(default, String::as_str)
@@ -268,10 +384,14 @@ fn shortcut_xml(config: &Config) -> String {
     for &(action, _, default, command) in SHORTCUTS {
         let key = shortcut_binding(config, action, default);
         if action == keyboard::LAYOUT_SWITCH_ACTION {
-            if !key.is_empty() && keyboard::layout_switch_preset(key).is_none()
-                && configured_layouts(&config.keyboard_layout).is_ok_and(|layouts| layouts.len() > 1)
+            if !key.is_empty()
+                && keyboard::layout_switch_preset(key).is_none()
+                && configured_layouts(&config.keyboard_layout)
+                    .is_ok_and(|layouts| layouts.len() > 1)
             {
-                xml.push_str(&format!("    <keybind key=\"{key}\" onRelease=\"yes\">{command}</keybind>\n"));
+                xml.push_str(&format!(
+                    "    <keybind key=\"{key}\" onRelease=\"yes\">{command}</keybind>\n"
+                ));
             }
             continue;
         }
@@ -322,15 +442,37 @@ pub fn validate_config(config: &Config) -> io::Result<()> {
     {
         return Err(io::Error::other("Invalid theme name"));
     }
-    let built_in = SHORTCUTS.iter().map(|&(action, _, default, _)| {
-        (action, shortcut_binding(config, action, default))
-    });
-    let apps = config.app_shortcuts.iter().map(|shortcut| (shortcut.app_id.as_str(), shortcut.key.as_str()));
-    let commands = config.command_shortcuts.iter().map(|shortcut| ("custom command", shortcut.key.as_str()));
+    let layouts = configured_layouts(&config.keyboard_layout)?;
+    let mut owners = std::collections::HashMap::new();
+    let built_in = SHORTCUTS
+        .iter()
+        .map(|&(action, _, default, _)| (action, shortcut_binding(config, action, default)));
+    let apps = config
+        .app_shortcuts
+        .iter()
+        .map(|shortcut| (shortcut.app_id.as_str(), shortcut.key.as_str()));
+    let commands = config
+        .command_shortcuts
+        .iter()
+        .map(|shortcut| ("custom command", shortcut.key.as_str()));
     for (action, key) in built_in.chain(apps).chain(commands) {
-        if !key.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_')) {
-            return Err(io::Error::new(io::ErrorKind::InvalidData,
-                format!("Invalid keyboard shortcut for {action}: {key:?}")));
+        if !key
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Invalid keyboard shortcut for {action}: {key:?}"),
+            ));
+        }
+        if key.is_empty() || (action == keyboard::LAYOUT_SWITCH_ACTION && layouts.len() < 2) {
+            continue;
+        }
+        if let Some(first) = owners.insert(normalized_shortcut(key), action) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Shortcut {key} is assigned to both {first} and {action}"),
+            ));
         }
     }
     if config.app_shortcuts.iter().any(|shortcut| {
@@ -338,10 +480,15 @@ pub fn validate_config(config: &Config) -> io::Result<()> {
     }) {
         return Err(io::Error::other("Invalid application shortcut ID"));
     }
-    if config.command_shortcuts.iter().any(|shortcut| !valid_shortcut_command(&shortcut.command)) {
-        return Err(io::Error::other("Shortcut commands must be non-empty and on one line"));
+    if config
+        .command_shortcuts
+        .iter()
+        .any(|shortcut| !valid_shortcut_command(&shortcut.command))
+    {
+        return Err(io::Error::other(
+            "Shortcut commands must be non-empty and on one line",
+        ));
     }
-    configured_layouts(&config.keyboard_layout)?;
     Ok(())
 }
 
@@ -449,6 +596,20 @@ fn gtk_settings(config: &Config, dark: bool) {
     }
 }
 
+// The first runtime layout can differ from the configured order after a switch.
+fn layout_environment(layouts: &[&str], previous: &str) -> String {
+    let marker = format!("# NemoDE configured layouts: {}", layouts.join(","));
+    let mut order = layouts.to_vec();
+    if previous.lines().any(|line| line == marker) {
+        if let Some(active) = keyboard::read_order(previous).first() {
+            if let Some(index) = order.iter().position(|code| *code == active) {
+                order[..=index].rotate_right(1);
+            }
+        }
+    }
+    format!("{marker}\n{}", keyboard::write_order(&order))
+}
+
 pub fn generate(config: &Config) -> io::Result<()> {
     validate_config(config)?;
     let shortcuts = shortcut_xml(config);
@@ -502,7 +663,11 @@ pub fn generate(config: &Config) -> io::Result<()> {
     fs::create_dir_all(&theme_dir)?;
     let themerc = format!("{MARKER}border.width: 1\nwindow.titlebar.padding.width: 5\nwindow.titlebar.padding.height: 1\nwindow.active.border.color: {}\nwindow.inactive.border.color: {foreground}\nwindow.*.title.bg: Solid\nwindow.active.title.bg.color: {active_title}\nwindow.inactive.title.bg.color: {inactive_title}\nwindow.active.label.text.color: {title_text}\nwindow.inactive.label.text.color: {foreground}\nwindow.label.text.justify: Center\nwindow.button.width: 30\nwindow.button.height: 22\nwindow.button.spacing: 2\nwindow.button.hover.bg.color: {}\nwindow.button.hover.bg.corner-radius: 5\nwindow.active.button.unpressed.image.color: {title_text}\nwindow.inactive.button.unpressed.image.color: {foreground}\nwindow.active.shadow.size: 36\nwindow.inactive.shadow.size: 24\nwindow.active.shadow.color: #00000040\nwindow.inactive.shadow.color: #00000030\n", accent, accent);
     write_managed(&theme_dir.join("themerc"), &themerc)?;
-    let natural_scroll = if config.touchpad_natural_scroll { "yes" } else { "no" };
+    let natural_scroll = if config.touchpad_natural_scroll {
+        "yes"
+    } else {
+        "no"
+    };
     let rc = format!("<?xml version=\"1.0\"?>\n{XML_MARKER}\n<labwc_config>\n  <theme><name>{window_theme}</name><cornerRadius>8</cornerRadius></theme>\n  <desktops><number>4</number><names><name>1</name><name>2</name><name>3</name><name>4</name></names></desktops>\n  <keyboard>\n{shortcuts}  </keyboard>\n  <windowRules><windowRule title=\"NemoDE Applications\" serverDecoration=\"no\" skipTaskbar=\"yes\" skipWindowSwitcher=\"yes\"><action name=\"MoveTo\" x=\"8\" y=\"38\" /></windowRule><windowRule identifier=\"org.nemode.Settings\" title=\"NemoDE Shortcut Recorder\"><action name=\"ToggleKeybinds\" /></windowRule></windowRules>\n  <mouse><default /></mouse>\n  <libinput><device category=\"touchpad\"><naturalScroll>{natural_scroll}</naturalScroll></device></libinput>\n</labwc_config>\n");
     let mut rc = rc;
     let desktop_profile = dirs::home_dir()
@@ -546,7 +711,9 @@ pub fn generate(config: &Config) -> io::Result<()> {
     {
         let desktop_key = shortcut_binding(config, "show-desktop", "W-d");
         rc = rc.replace(
-            &format!(r#"<keybind key="{desktop_key}"><action name="ToggleShowDesktop" /></keybind>"#),
+            &format!(
+                r#"<keybind key="{desktop_key}"><action name="ToggleShowDesktop" /></keybind>"#
+            ),
             "",
         );
     }
@@ -578,13 +745,21 @@ pub fn generate(config: &Config) -> io::Result<()> {
     } else {
         config.gtk_theme.as_str()
     };
+    // On Void the Qt GTK3 platform theme can hang before PCManFM-Qt
+    // draws the desktop, so the normal retry on process exit never runs.
+    let use_gtk_theme = !fs::read_to_string("/etc/os-release").is_ok_and(|release| {
+        release.lines().any(|line| {
+            line.strip_prefix("ID=")
+                .is_some_and(|id| id.trim_matches(['\"', '\'']) == "void")
+        })
+    });
     let desktop_command = if desktop_supported {
         format!(
             r#"(theme_file="$HOME/.config/nemo-de/generated/desktop/gtk-theme"
 attempt=0
 while [ "$attempt" -lt 3 ]; do
     theme=$(sed -n '2p' "$theme_file")
-    if [ "$attempt" -eq 0 ]; then
+    if {use_gtk_theme} && [ "$attempt" -eq 0 ]; then
         NEMODE_DESKTOP_THEME="$theme" QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=gtk3 GTK_THEME="$theme" pcmanfm-qt --desktop --profile=nemo-de
     else
         NEMODE_DESKTOP_THEME="$theme" QT_QPA_PLATFORM=wayland pcmanfm-qt --desktop --profile=nemo-de
@@ -601,7 +776,7 @@ exec {wallpaper_command}) &"#
     } else {
         format!("{wallpaper_command} &")
     };
-    let services = format!("#!/bin/sh\n{MARKER}nemo-de restore-displays\n{desktop_command}\nif command -v pulseaudio >/dev/null 2>&1 && [ ! -S \"$XDG_RUNTIME_DIR/pulse/native\" ]; then\n    pulseaudio --start\nfi\nwaybar --config \"$HOME/.config/nemo-de/generated/waybar/config\" --style \"$HOME/.config/nemo-de/generated/waybar/style.css\" &\nmako --config \"$HOME/.config/nemo-de/generated/mako/config\" &\nif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &\nelif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then polkit-gnome-authentication-agent-1 & fi\nwait\n");
+    let services = format!("#!/bin/sh\n{MARKER}nemo-de restore-displays\n{desktop_command}\nif command -v pulseaudio >/dev/null 2>&1 && [ ! -S \"$XDG_RUNTIME_DIR/pulse/native\" ]; then\n    pulseaudio --start\nfi\nwaybar --config \"$HOME/.config/nemo-de/generated/waybar/config\" --style \"$HOME/.config/nemo-de/generated/waybar/style.css\" &\nmako --config \"$HOME/.config/nemo-de/generated/mako/config\" &\nif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &\nelif [ -x /usr/libexec/polkit-gnome-authentication-agent-1 ]; then /usr/libexec/polkit-gnome-authentication-agent-1 &\nelif command -v polkit-gnome-authentication-agent-1 >/dev/null 2>&1; then polkit-gnome-authentication-agent-1 & fi\nwait\n");
     let autostart = format!(
         r#"#!/bin/sh
 {MARKER}services="$HOME/.config/nemo-de/generated/labwc/services"
@@ -644,18 +819,15 @@ fi
     let environment_path = config_dir("labwc").join("environment");
     if !layouts.is_empty() {
         let previous = fs::read_to_string(&environment_path).unwrap_or_default();
-        let previous_order = keyboard::read_order(&previous);
-        let order = if previous_order.len() == layouts.len()
-            && previous_order.iter().all(|code| layouts.contains(&code.as_str()))
-        {
-            previous_order.iter().map(String::as_str).collect::<Vec<_>>()
-        } else {
-            layouts.clone()
-        };
-        labwc_environment.push_str(&keyboard::write_order(&order));
-        let binding = shortcut_binding(config, keyboard::LAYOUT_SWITCH_ACTION, keyboard::LAYOUT_SWITCH_DEFAULT);
+        labwc_environment.push_str(&layout_environment(&layouts, &previous));
+        let binding = shortcut_binding(
+            config,
+            keyboard::LAYOUT_SWITCH_ACTION,
+            keyboard::LAYOUT_SWITCH_DEFAULT,
+        );
         let option = keyboard::layout_switch_preset(binding)
-            .filter(|_| order.len() > 1).map_or("", |(_, option)| option);
+            .filter(|_| layouts.len() > 1)
+            .map_or("", |(_, option)| option);
         labwc_environment.push_str(&format!("XKB_DEFAULT_OPTIONS={option}\n"));
     }
     let logo = logo_path()
@@ -926,7 +1098,9 @@ pub fn reload_appearance() -> io::Result<()> {
 
 pub fn cycle_keyboard_layout() -> io::Result<()> {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() || std::env::var_os("LABWC_PID").is_none() {
-        return Err(io::Error::other("Switch layouts from a NemoDE Wayland session"));
+        return Err(io::Error::other(
+            "Switch layouts from a NemoDE Wayland session",
+        ));
     }
     let config = load_config()?;
     let layouts = configured_layouts(&config.keyboard_layout)?;
@@ -935,7 +1109,9 @@ pub fn cycle_keyboard_layout() -> io::Result<()> {
     }
     let previous = fs::read_to_string(config_dir("labwc").join("environment"))?;
     let order = keyboard::read_order(&previous);
-    let next = order.first().and_then(|current| layouts.iter().position(|layout| *layout == current))
+    let next = order
+        .first()
+        .and_then(|current| layouts.iter().position(|layout| *layout == current))
         .map_or(0, |index| (index + 1) % layouts.len());
     select_keyboard_layout(layouts[next])
 }
@@ -961,11 +1137,16 @@ pub fn select_keyboard_layout(code: &str) -> io::Result<()> {
         .collect::<Vec<_>>();
     let content = previous
         .lines()
-        .filter(|line| !line.starts_with("XKB_DEFAULT_LAYOUT=") && !line.starts_with("XKB_DEFAULT_VARIANT="))
+        .filter(|line| {
+            !line.starts_with("XKB_DEFAULT_LAYOUT=") && !line.starts_with("XKB_DEFAULT_VARIANT=")
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let reconfigure = |order: &[&str]| -> io::Result<()> {
-        write_managed(&path, &format!("{content}\n{}", keyboard::write_order(order)))?;
+        write_managed(
+            &path,
+            &format!("{content}\n{}", keyboard::write_order(order)),
+        )?;
         if !Command::new("labwc")
             .arg("--reconfigure")
             .status()?
@@ -978,8 +1159,7 @@ pub fn select_keyboard_layout(code: &str) -> io::Result<()> {
         Ok(())
     };
     let apply_layout = (|| {
-        if ordered.len() > 1 && keyboard::read_order(&previous) == ordered
-        {
+        if ordered.len() > 1 && keyboard::read_order(&previous) == ordered {
             // Alt+Shift can leave a nonzero group even when the desired layout is first.
             // labwc keeps that group when a reload does not change the keymap.
             let mut alternate = ordered.clone();
@@ -1052,7 +1232,14 @@ pub fn session() -> io::Result<()> {
     {
         std::env::set_var("WLR_NO_HARDWARE_CURSORS", "1");
     }
-    let err = Command::new("labwc")
+    let mut compositor = if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+        let mut command = Command::new("dbus-run-session");
+        command.args(["--", "labwc"]);
+        command
+    } else {
+        Command::new("labwc")
+    };
+    let err = compositor
         .arg("--config-dir")
         .arg(config_dir("labwc"))
         .exec();
@@ -1108,9 +1295,17 @@ pub fn lock() -> io::Result<()> {
     Ok(())
 }
 
+pub fn power_manager() -> &'static str {
+    if Path::new("/usr/bin/systemctl").exists() {
+        "systemctl"
+    } else {
+        "loginctl"
+    }
+}
+
 pub fn suspend() -> io::Result<()> {
     lock().map_err(|error| io::Error::other(format!("Sleep cancelled: {error}")))?;
-    let output = Command::new("systemctl").arg("suspend").output()?;
+    let output = Command::new(power_manager()).arg("suspend").output()?;
     if !output.status.success() {
         return Err(io::Error::other(format!(
             "Sleep failed: {}",
@@ -1128,13 +1323,26 @@ fn screenshot_notification(title: &str, detail: &str) -> Result<(), gio::glib::E
     let bus = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)?;
     let body = gio::glib::markup_escape_text(detail);
     let parameters = (
-        "NemoDE", 0u32, "camera-photo", title, body.as_str(),
-        Vec::<String>::new(), std::collections::BTreeMap::<String, gio::glib::Variant>::new(), 4_000i32,
-    ).to_variant();
+        "NemoDE",
+        0u32,
+        "camera-photo",
+        title,
+        body.as_str(),
+        Vec::<String>::new(),
+        std::collections::BTreeMap::<String, gio::glib::Variant>::new(),
+        4_000i32,
+    )
+        .to_variant();
     bus.call_sync(
-        Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications",
-        "org.freedesktop.Notifications", "Notify", Some(&parameters), None,
-        gio::DBusCallFlags::NONE, 2_000, None::<&gio::Cancellable>,
+        Some("org.freedesktop.Notifications"),
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+        "Notify",
+        Some(&parameters),
+        None,
+        gio::DBusCallFlags::NONE,
+        2_000,
+        None::<&gio::Cancellable>,
     )?;
     Ok(())
 }
@@ -1150,7 +1358,10 @@ pub fn screenshot(region: bool) -> io::Result<()> {
             if error.lines().any(|line| line == "selection cancelled") {
                 return Ok(());
             }
-            return Err(io::Error::other(format!("Could not select a region: {}", error.trim())));
+            return Err(io::Error::other(format!(
+                "Could not select a region: {}",
+                error.trim()
+            )));
         }
         let geometry = String::from_utf8(selection.stdout).map_err(io::Error::other)?;
         capture.args(["-g", geometry.trim()]);
@@ -1165,34 +1376,59 @@ pub fn screenshot(region: bool) -> io::Result<()> {
         .and_then(|date| date.format("%Y-%m-%d_%H-%M-%S"))
         .map_err(io::Error::other)?;
     let prefix = format!(".Screenshot-{date}-");
-    let image = tempfile::Builder::new().prefix(&prefix).suffix(".png").tempfile_in(&directory)?;
-    let output = capture.args(["-t", "png", "-"])
+    let image = tempfile::Builder::new()
+        .prefix(&prefix)
+        .suffix(".png")
+        .tempfile_in(&directory)?;
+    let output = capture
+        .args(["-t", "png", "-"])
         .stdout(image.reopen()?)
         .output()?;
     if !output.status.success() || image.as_file().metadata()?.len() == 0 {
         return Err(io::Error::other(format!(
-            "grim failed to capture the screen: {}", String::from_utf8_lossy(&output.stderr).trim()
+            "grim failed to capture the screen: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
-    let name = image.path().file_name().and_then(|name| name.to_str())
+    let name = image
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
         .and_then(|name| name.strip_prefix('.'))
         .ok_or_else(|| io::Error::other("Could not name the screenshot"))?;
     let saved = directory.join(name);
-    image.persist_noclobber(&saved).map_err(|error| error.error)?;
+    image
+        .persist_noclobber(&saved)
+        .map_err(|error| error.error)?;
 
-    let copy_result = fs::File::open(&saved).and_then(|file| {
-        Command::new("wl-copy").args(["--type", "image/png"]).stdin(file).status()
-    }).and_then(|status| {
-        if status.success() { Ok(()) } else { Err(io::Error::other("wl-copy failed")) }
-    });
-    let title = if copy_result.is_ok() { "Screenshot saved and copied" }
-                else { "Screenshot saved · clipboard unavailable" };
+    let copy_result = fs::File::open(&saved)
+        .and_then(|file| {
+            Command::new("wl-copy")
+                .args(["--type", "image/png"])
+                .stdin(file)
+                .status()
+        })
+        .and_then(|status| {
+            if status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::other("wl-copy failed"))
+            }
+        });
+    let title = if copy_result.is_ok() {
+        "Screenshot saved and copied"
+    } else {
+        "Screenshot saved · clipboard unavailable"
+    };
     if let Err(error) = screenshot_notification(title, &saved.to_string_lossy()) {
         eprintln!("nemo-de: could not show screenshot notification: {error}");
     }
-    copy_result.map_err(|error| io::Error::other(format!(
-        "Screenshot saved to {}, but could not be copied: {error}", saved.display()
-    )))
+    copy_result.map_err(|error| {
+        io::Error::other(format!(
+            "Screenshot saved to {}, but could not be copied: {error}",
+            saved.display()
+        ))
+    })
 }
 
 pub fn open_home_folder() -> io::Result<()> {
@@ -1221,7 +1457,7 @@ pub fn service_is_running(name: &str) -> bool {
     )
     .ok()
     .and_then(|reply| reply.get::<(bool,)>())
-    == Some((true,))
+        == Some((true,))
 }
 
 pub fn network_tools() -> io::Result<()> {
@@ -1260,7 +1496,8 @@ pub fn bluetooth() -> io::Result<()> {
     if gio::glib::find_program_in_path("blueman-manager").is_some() {
         return Err(Command::new("blueman-manager").exec());
     }
-    if gio::glib::find_program_in_path("bluetoothctl").is_some() && service_is_running("org.bluez") {
+    if gio::glib::find_program_in_path("bluetoothctl").is_some() && service_is_running("org.bluez")
+    {
         return Err(Command::new("foot").arg("bluetoothctl").exec());
     }
     Err(Command::new("foot")
@@ -1283,6 +1520,40 @@ pub fn terminal() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conflicts_include_defaults_and_custom_shortcuts() {
+        let mut config = Config::default();
+        config.shortcuts.insert("terminal".into(), "Mod4-E".into());
+        let error = validate_config(&config).unwrap_err().to_string();
+        assert!(error.contains("terminal") && error.contains("files"));
+        for action in ["terminal", "files"] {
+            config.shortcuts.insert(action.into(), String::new());
+        }
+        validate_config(&config).unwrap();
+        config.app_shortcuts.push(AppShortcut {
+            app_id: "demo.desktop".into(),
+            key: "C-W-e".into(),
+        });
+        config.command_shortcuts.push(CommandShortcut {
+            command: "date".into(),
+            key: "W-C-E".into(),
+        });
+        assert!(validate_config(&config).is_err());
+    }
+
+    #[test]
+    fn layout_changes_override_runtime_order_only_when_reconfigured() {
+        let initial = layout_environment(&["us", "ua"], "");
+        let reordered = layout_environment(&["ua", "us"], &initial);
+        assert_eq!(keyboard::read_order(&reordered), ["ua", "us"]);
+        let switched = initial.replace("LAYOUT=us,ua", "LAYOUT=ua,us");
+        assert_eq!(layout_environment(&["us", "ua"], &switched), switched);
+        assert_eq!(
+            layout_environment(&["us", "ua"], "XKB_DEFAULT_LAYOUT=ua,us"),
+            initial
+        );
+    }
 
     #[test]
     fn legacy_config_uses_defaults_for_new_fields() {
