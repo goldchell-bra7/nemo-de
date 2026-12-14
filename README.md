@@ -40,7 +40,7 @@ Build and install from the repository on Arch Linux. No AUR package is needed.
 ```sh
 sudo pacman -Syu --needed base-devel git
 git clone https://github.com/goldchell-bra7/nemo-de.git
-cd nemo-de/arch
+cd nemo-de/packaging/arch
 makepkg -si
 ```
 
@@ -64,7 +64,7 @@ sign-in screen. On systems without a display manager, sign in on a TTY and run
   the active layout code in the panel. Building it creates a binary that you
   can install in `/usr/local/bin` or `~/.local/bin`. The layout menu shows
   `KB` until the panel finds the executable.
-- To update, run `git pull --ff-only` and `makepkg -Cfsi` in `nemo-de/arch`.
+- To update, run `git pull --ff-only` and `makepkg -Cfsi` in `nemo-de/packaging/arch`.
   To uninstall, run `sudo pacman -R nemo-de`. Your user settings stay in place.
 
 </details>
@@ -104,7 +104,14 @@ installed application and record a shortcut that launches it. Use
 shortcut to change its application or command while keeping the same keys.
 Keyboard layouts and variants come from the system XKB catalog and can be
 searched by name or code. Change **Switch keyboard layout** under **Keyboard & Input** to use a different shortcut. If you prefer editing a file, use `~/.config/nemo-de/config.toml` and run `nemo-de apply` from the
-session. Wallpaper changes take effect at the next sign-in. Theme keys are also
+session. If two active shortcuts use the same keys, `apply` reports the
+conflict and leaves the generated files unchanged. Changing the order in
+`keyboard_layout` selects the first layout. Applying unrelated changes keeps
+the layout selected in the panel. The first time you apply settings after
+upgrading from a version that did not track the configured order, NemoDE
+starts with the first configured layout.
+
+Wallpaper changes take effect at the next sign-in. Theme keys are also
 written to your user GTK settings, so GTK apps in other sessions can pick them up.
 
 Found a bug? [Open an issue](https://github.com/goldchell-bra7/nemo-de/issues)
@@ -113,3 +120,46 @@ manager or a TTY. Relevant lines from `journalctl --user -b` help with startup
 issues.
 
 [GPL-3.0-or-later](LICENSE)
+
+## Offline builds and release packaging
+
+Install the native dependencies in [the Arch recipe](packaging/arch/PKGBUILD)
+and the build tools first. The archives include Rust crates only. Use GNU
+make, GNU tar, xz, Bash, Rust and Cargo. From the project root run:
+
+```sh
+make dist
+make check-offline
+```
+
+The first command uses the network or a populated Cargo cache. It writes
+three archives to `dist/` along with SHA256SUMS and a standalone PKGBUILD.
+Publish the source and vendor archives unchanged as release assets under
+the GitHub tag matching the version (for example `v0.1.0`). The generated
+recipe downloads both and verifies their hashes. For local packaging,
+place both archives beside the generated PKGBUILD and run `makepkg`.
+The recipe in `packaging/arch/` instead uses the checkout and fetches
+locked dependencies during preparation.
+
+The second command tests the generated recipe on Arch Linux. It needs
+makepkg, util-linux and permission to create user and network namespaces.
+It uses a temporary home, empty Cargo cache, fresh build directory and
+no external network interface. It builds, tests and packages without
+installing anything. The resulting Arch package is copied to `dist/`.
+Set TMPDIR to a disk-backed directory with several
+GiB free if needed.
+
+For a standalone build on another distribution, unpack the full archive
+on a machine with the required native libraries, headers and pkg-config.
+Adjust the version to match the release:
+
+```sh
+tar -xf nemo-de-0.1.0-full.tar.xz
+cd nemo-de
+make build-offline
+make test-offline
+```
+
+All archives extract under `nemo-de/`. Use a fresh directory for each
+release. The source and vendor archives together provide the same files
+as the full archive.

@@ -6,9 +6,10 @@
 !/Cargo.lock
 !/LICENSE
 !/Makefile
-!/arch/
-/arch/*
-!/arch/PKGBUILD
+!/packaging/
+/packaging/arch/*
+!/packaging/arch/PKGBUILD
+!/scripts/
 !/README.md
 !/assets/
 /assets/*

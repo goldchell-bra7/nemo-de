@@ -332,6 +332,8 @@ fn main() {
         root.append(&bottom);
 
         let escape = gtk::EventControllerKey::new();
+        // Handle Escape before the focused SearchEntry consumes it as stop-search.
+        escape.set_propagation_phase(gtk::PropagationPhase::Capture);
         let parent = window.clone();
         escape.connect_key_pressed(move |_, key, _, _| {
             if key != gtk::gdk::Key::Escape {

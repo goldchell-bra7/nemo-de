@@ -1,15 +1,15 @@
-#[path = "nemo-settings/layouts.rs"]
-mod layouts;
-#[path = "nemo-settings/display.rs"]
-mod display;
-#[path = "nemo-settings/shortcuts.rs"]
-mod shortcuts;
 #[path = "nemo-settings/bluetooth.rs"]
 mod bluetooth;
-#[path = "nemo-settings/panel_popup.rs"]
-mod panel_popup;
+#[path = "nemo-settings/display.rs"]
+mod display;
+#[path = "nemo-settings/layouts.rs"]
+mod layouts;
 #[path = "nemo-settings/network.rs"]
 mod network;
+#[path = "nemo-settings/panel_popup.rs"]
+mod panel_popup;
+#[path = "nemo-settings/shortcuts.rs"]
+mod shortcuts;
 use gtk::prelude::*;
 use nemo_de::{apply_settings, load_config, reload_appearance, validate_config, Config};
 
@@ -79,7 +79,9 @@ fn settings_sidebar(stack: &gtk::Stack) -> gtk::ListBox {
     sidebar.update_property(&[gtk::accessible::Property::Label("Settings sections")]);
     let pages = stack.pages();
     for index in 0..pages.n_items() {
-        let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else { continue };
+        let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else {
+            continue;
+        };
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         row.set_margin_top(9);
         row.set_margin_bottom(9);
@@ -100,8 +102,14 @@ fn settings_sidebar(stack: &gtk::Stack) -> gtk::ListBox {
 
     let weak_stack = stack.downgrade();
     sidebar.connect_row_selected(move |_, row| {
-        let (Some(stack), Some(row)) = (weak_stack.upgrade(), row) else { return };
-        if let Some(page) = stack.pages().item(row.index() as u32).and_downcast::<gtk::StackPage>() {
+        let (Some(stack), Some(row)) = (weak_stack.upgrade(), row) else {
+            return;
+        };
+        if let Some(page) = stack
+            .pages()
+            .item(row.index() as u32)
+            .and_downcast::<gtk::StackPage>()
+        {
             let child = page.child();
             if stack.visible_child().as_ref() != Some(&child) {
                 stack.set_visible_child(&child);
@@ -110,10 +118,14 @@ fn settings_sidebar(stack: &gtk::Stack) -> gtk::ListBox {
     });
     let weak_sidebar = sidebar.downgrade();
     stack.connect_visible_child_notify(move |stack| {
-        let (Some(sidebar), Some(child)) = (weak_sidebar.upgrade(), stack.visible_child()) else { return };
+        let (Some(sidebar), Some(child)) = (weak_sidebar.upgrade(), stack.visible_child()) else {
+            return;
+        };
         let pages = stack.pages();
         for index in 0..pages.n_items() {
-            let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else { continue };
+            let Some(page) = pages.item(index).and_downcast::<gtk::StackPage>() else {
+                continue;
+            };
             if page.child() == child {
                 sidebar.select_row(sidebar.row_at_index(index as i32).as_ref());
                 break;
@@ -133,7 +145,12 @@ fn settings(page: Option<&str>) {
         .build();
     app.connect_command_line(|app, command| {
         app.activate();
-        if let Some(page) = command.arguments().get(1).and_then(|arg| arg.to_str()).filter(|page| matches!(*page, "network" | "bluetooth")) {
+        if let Some(page) = command
+            .arguments()
+            .get(1)
+            .and_then(|arg| arg.to_str())
+            .filter(|page| matches!(*page, "network" | "bluetooth"))
+        {
             app.activate_action(&format!("show-{page}"), None);
         }
         0
