@@ -11,8 +11,8 @@ trap 'rm -rf "$tmp"' EXIT
 out=$tmp/out
 mkdir -p "$out" "$tmp/nemo-de"
 # Exclude local packaging caches and build outputs.
-tar -cf - Cargo.toml Cargo.lock LICENSE Makefile README.md nemo-de.desktop assets/nemode-{desktop,desktop-void,desktop-whitesur,lock}.png assets/nemode-{lock,start}.svg assets/org.nemode.Monitor.desktop \
-    src void/{build-package,check-offline}.sh "$recipe" scripts/{dist,check-offline}.sh | tar -C "$tmp/nemo-de" -xf -
+tar -cf - Cargo.toml Cargo.lock LICENSE Makefile README.md CHANGELOG.md docs/{arch,void}-linux.md nemo-de.desktop assets/nemode-{desktop,desktop-void,desktop-whitesur,lock}.png assets/nemode-{lock,start}.svg assets/org.nemode.Monitor.desktop \
+    src packaging/void/{build-package,check-offline}.sh "$recipe" scripts/{dist,check-offline}.sh | tar -C "$tmp/nemo-de" -xf -
 cd "$tmp/nemo-de"
 archive() {
     XZ_OPT=-3 tar --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \

@@ -6,7 +6,7 @@ if [ "$(xbps-uhelper arch)" != x86_64 ]; then
     exit 1
 fi
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 revision=4
 version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml)
 build_dir=$(mktemp -d)
@@ -18,8 +18,8 @@ cargo test --locked --release --all-features
 make install DESTDIR="$build_dir" PREFIX=/usr
 install -Dm644 LICENSE "$build_dir/usr/share/licenses/nemo-de/LICENSE"
 
-mkdir -p void/packages
-cd void/packages
+mkdir -p packaging/void/packages
+cd packaging/void/packages
 xbps-create -A x86_64 -n "nemo-de-${version}_${revision}" \
     -s 'Lightweight Wayland desktop environment based on labwc' \
     -l GPL-3.0-or-later -m 'NemoDE contributors' \

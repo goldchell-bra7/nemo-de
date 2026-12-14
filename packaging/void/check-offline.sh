@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml)
 archive="nemo-de-$version-full.tar.xz"
 (cd dist && grep -F "  $archive" SHA256SUMS | sha256sum -c -)
@@ -22,8 +22,8 @@ tar -xJf "dist/$archive" -C "$tmp/work"
             test ! -e "$CARGO_TARGET_DIR"
             echo "Empty Cargo home: $CARGO_HOME"
             cat /proc/net/dev
-            sh void/build-package.sh
+            sh packaging/void/build-package.sh
         '
 )
 mkdir -p dist/void
-cp "$tmp/work/nemo-de/void/packages/"* dist/void/
+cp "$tmp/work/nemo-de/packaging/void/packages/"* dist/void/
