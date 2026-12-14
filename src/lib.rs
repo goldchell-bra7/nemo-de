@@ -745,13 +745,21 @@ pub fn generate(config: &Config) -> io::Result<()> {
     } else {
         config.gtk_theme.as_str()
     };
+    // On Void the Qt GTK3 platform theme can hang before PCManFM-Qt
+    // draws the desktop, so the normal retry on process exit never runs.
+    let use_gtk_theme = !fs::read_to_string("/etc/os-release").is_ok_and(|release| {
+        release.lines().any(|line| {
+            line.strip_prefix("ID=")
+                .is_some_and(|id| id.trim_matches(['\"', '\'']) == "void")
+        })
+    });
     let desktop_command = if desktop_supported {
         format!(
             r#"(theme_file="$HOME/.config/nemo-de/generated/desktop/gtk-theme"
 attempt=0
 while [ "$attempt" -lt 3 ]; do
     theme=$(sed -n '2p' "$theme_file")
-    if [ "$attempt" -eq 0 ]; then
+    if {use_gtk_theme} && [ "$attempt" -eq 0 ]; then
         NEMODE_DESKTOP_THEME="$theme" QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=gtk3 GTK_THEME="$theme" pcmanfm-qt --desktop --profile=nemo-de
     else
         NEMODE_DESKTOP_THEME="$theme" QT_QPA_PLATFORM=wayland pcmanfm-qt --desktop --profile=nemo-de

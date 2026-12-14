@@ -7,7 +7,7 @@ if [ "$(xbps-uhelper arch)" != x86_64 ]; then
 fi
 
 cd "$(dirname "$0")/.."
-revision=3
+revision=4
 version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml)
 build_dir=$(mktemp -d)
 trap 'rm -rf "$build_dir"' EXIT
