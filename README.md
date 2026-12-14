@@ -33,7 +33,7 @@ fullscreen.
 | Arch Linux | x86_64 | Preview | [PKGBUILD](docs/arch-linux.md) |
 | Void Linux | x86_64 glibc | Experimental | [XBPS](docs/void-linux.md) |
 
-This README describes the development tree. The **0.1.0** preview was built
+This README describes NemoDE **0.2.0** (in development). The **0.1.0** preview was built
 for Arch Linux. See the [changelog](CHANGELOG.md) for changes since that release.
 
 ## What's inside
